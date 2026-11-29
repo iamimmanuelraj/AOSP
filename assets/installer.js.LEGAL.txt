@@ -1,0 +1,12 @@
+Bundled license information:
+
+@lineageos-infra/android-fastboot/dist/fastboot.mjs:
+  // @license magnet:?xt=urn:btih:d3d9a9a6595521f9666a5e94cc830dab83b65699&dn=expat.txt MIT
+  // @license-end
+
+hash-wasm/dist/index.esm.js:
+  /*!
+   * hash-wasm (https://www.npmjs.com/package/hash-wasm)
+   * (c) Dani Biro
+   * @license MIT
+   */

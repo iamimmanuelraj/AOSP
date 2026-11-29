@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://aosp.immanuelraj.dev/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/releases/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/support/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/install/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/install/web/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/updates/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/flashing/fbe/about/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/flashing/general_flashing_instructions/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/flashing/retrofit_dynamic_partition/about/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/flashing/retrofit_dynamic_partition/faqs/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/flashing/retrofit_dynamic_partition/flashing_instructions/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/arrowos/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/lineageos/23.2/20261009/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/lineageos/23.2/20261017/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/lineageos/23.2/20261028/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/lineageos/23.2/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/lineageos/changelog/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/lineageos/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/pixelexperience/changelog/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/pixelexperience/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/pixelextended/changelog/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/roms/pixelextended/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/jasmine_sprout/standing_instructions/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/whyred/</loc></url>
+  <url><loc>https://aosp.immanuelraj.dev/devices/xiaomi/whyred/roms/pixelextended/</loc></url>
+</urlset>
