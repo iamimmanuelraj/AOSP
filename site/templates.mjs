@@ -1,5 +1,9 @@
 // HTML templates for the site. Plain template strings: no framework, one CSS file, a little JS.
+import { shapeSvg } from './shapes.mjs';
 export const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// split a heading into words, each its own span, so they can rise in one after another (aria: plain text, spaces kept)
+const words = (text, start = 0) => esc(text).split(' ').map((w, i) => `<span class="w" style="--i:${start + i}">${w}</span>`).join(' ');
 
 const androidOf = (title = '') => (title.match(/Android\s+(\d+(?:\.\d+)?)/) || [])[1] || '';
 const romLabel = (r) => `${r.os} ${r.version}`;
@@ -54,13 +58,13 @@ function layout(ctx, { title, description, body, route = '', ogImage, noindex = 
 <meta property="og:type" content="website">
 <meta property="og:image" content="${esc(ogImage || `${BASE}assets/banner-android-builds.png`)}">
 ${noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#06161c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3fcf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e150f" media="(prefers-color-scheme: dark)">
 <script>${THEME_BOOT}</script>
 <link rel="icon" href="${BASE}assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..700&family=Google+Sans+Code:wght@400..600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght,ROND@6..144,400..800,0..100&family=Google+Sans+Code:wght@400..600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${BASE}assets/site.css">
 <script defer src="${BASE}assets/site.js"></script>
 </head>
@@ -102,6 +106,7 @@ ${body}
     </nav>
   </div>
 </footer>
+<button class="fab" type="button" aria-label="Back to top" hidden data-fab><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
 </body>
 </html>`;
 }
@@ -112,11 +117,12 @@ function deviceCard(ctx, d, h = 3) {
   const { BASE, fmtDate } = ctx;
   const l = d.latest;
   return `<a class="card device-card" href="${BASE}${d.route}">
+    <span class="dev-glyph">${shapeSvg('cookie')}</span>
     <div class="card-top"><span class="mono tag">${esc(d.codename)}</span>${l ? '<span class="chip chip-ok">Builds on this site</span>' : '<span class="chip">Past builds only</span>'}</div>
     <h${h}>${esc(d.name)}</h${h}>
     <p class="muted">${esc(d.summary)}</p>
     ${l ? `<div class="kvs">${label('Latest release', romLabel(l))}${label('Android', androidOf(l.title))}${label('Build date', fmtDate(l.date))}</div>` : ''}
-    <span class="more">Open device <span aria-hidden="true">→</span></span>
+    <span class="more">Open device <span class="arr" aria-hidden="true">→</span></span>
   </a>`;
 }
 
@@ -154,7 +160,7 @@ function releaseList(ctx, d, rels, { lvl = 3, max = Infinity } = {}) {
     return `<li class="rel rel-old" data-release><a href="${BASE}${r.route}">
       <time class="mono" datetime="${isoDate(r.date)}">${fmtDate(r.date)}</time>
       <span class="rel-what">${showLine ? `<span class="rel-line">${esc(lineOf(r))}</span>` : `<span class="sr-only">${esc(lineOf(r))}</span>`}${isLineLatest ? `<span class="rel-badge rel-badge-sm">Latest for ${esc(lineOf(r))}</span>` : ''}${r.summary ? `<span class="rel-note">${esc(r.summary)}</span>` : ''}</span>
-      <span aria-hidden="true" class="arrow">→</span>
+      <span aria-hidden="true" class="arrow"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
     </a></li>`;
   }).join('');
   return `<ul class="rel-list">${card}${rows ? `</ul><ul class="rel-list rel-older" aria-label="Older releases of ${esc(d.name)}">${rows}` : ''}</ul>`;
@@ -205,16 +211,50 @@ const stepsAnchor = new Map();
 // downloads anchor per release route, same idea (the home page links its Download button straight to the file table)
 const downloadsAnchor = new Map();
 
+// Animated example of the update steps: a terminal types the commands while a phone shows what happens.
+// site.js plays it on a loop (step buttons jump, the round button pauses). Without JavaScript or with reduced motion
+// it shows the finished state. Purely illustrative: the numbered list above it is the real instruction.
+const DROID = '<svg class="droid" viewBox="0 0 64 64" aria-hidden="true"><path fill="#3ddc84" d="M14 30a18 16 0 0 1 36 0z"/><circle cx="25" cy="23" r="2.4" fill="#0e150f"/><circle cx="39" cy="23" r="2.4" fill="#0e150f"/><path d="M20 12l4 6M44 12l-4 6" stroke="#3ddc84" stroke-width="3" stroke-linecap="round"/><rect x="14" y="33" width="36" height="20" rx="5" fill="#3ddc84"/></svg>';
+const updateDemo = () => `<figure class="demo" data-demo>
+    <div class="demo-term" aria-hidden="true">
+      <div class="demo-bar"><i></i><i></i><i></i>Terminal</div>
+      <pre class="demo-code" data-demo-out><span class="p">$</span> adb reboot sideload-auto-reboot
+<span class="p">$</span> adb sideload &lt;rom&gt;.zip
+<span class="d">serving: '&lt;rom&gt;.zip'  (~100%)</span>
+<span class="o">Total xfer: 1.00x</span></pre>
+    </div>
+    <div class="demo-phone" aria-hidden="true"><div class="demo-screen">
+      <div class="demo-scr" data-scr="0">${DROID}<span>Android</span></div>
+      <div class="demo-scr rec" data-scr="1">${shapeSvg('cookie')}<span>Recovery<br>Waiting for sideload…</span></div>
+      <div class="demo-scr rec" data-scr="2"><svg class="demo-wave" viewBox="0 0 120 14"><path d="M0 7q7.5-7 15 0t15 0 15 0 15 0 15 0 15 0 15 0 15 0" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="100" data-demo-wave/></svg><span>Installing update<br><b data-demo-pct>100</b> %</span></div>
+      <div class="demo-scr boot done on" data-scr="3">${shapeSvg('sunny')}<svg class="tick" viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg><span>Updated<br>Your data is still here</span></div>
+    </div></div>
+    <figcaption class="demo-ctl">
+      <span class="seg" role="group" aria-label="Show a step of the example" hidden>
+        <button type="button" aria-pressed="false" data-step="0">1 · Reboot</button>
+        <button type="button" aria-pressed="false" data-step="1">2 · Send</button>
+        <button type="button" aria-pressed="true" data-step="2">3 · Done</button>
+      </span>
+      <button type="button" class="play" aria-label="Pause the example" data-demo-play hidden><svg class="i-pause" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="i-play" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+      <p class="note">An animated example of the steps above. Your terminal shows the same commands.</p>
+    </figcaption>
+  </figure>`;
+
 export const page = {
   home(ctx) {
     const { BASE, devices, allReleases, fmtDate } = ctx;
     const latest = allReleases[0];
     return layout(ctx, { route: '', body: `
 <section class="hero">
+  <div class="hero-deco" aria-hidden="true" data-parallax>
+    <span class="blob b1" data-depth="30">${shapeSvg('cookie')}</span>
+    <span class="blob b2" data-depth="-50">${shapeSvg('clover')}</span>
+    <span class="blob b3" data-depth="20">${shapeSvg('sunny')}</span>
+  </div>
   <div class="shell hero-grid">
     <div class="hero-copy">
       <span class="badge">Custom ROMs · Kernels · Recoveries</span>
-      <h1>Keep your phone <span class="accent">fast, current and yours.</span></h1>
+      <h1>${words('Keep your phone')} <span class="accent">${words('fast, current and yours.', 3)}</span></h1>
       <p class="lead">Signed Android builds with clear release notes, honest known issues and step-by-step install guides. Free, unofficial and made with care.</p>
       <div class="actions">
         <a class="btn btn-accent" href="${BASE}devices/">Browse devices</a>
@@ -237,7 +277,7 @@ export const page = {
     </aside>` : ''}
   </div>
   <div class="shell">
-    <p class="site-stats"><span class="eyebrow">Whole site</span><span><b>${devices.length}</b> ${devices.length === 1 ? 'device' : 'devices'}</span><span><b>${allReleases.length}</b> ${allReleases.length === 1 ? 'release' : 'releases'} published</span></p>
+    <p class="site-stats"><span class="eyebrow">Whole site</span><span><b data-count="${devices.length}">${devices.length}</b> ${devices.length === 1 ? 'device' : 'devices'}</span><span><b data-count="${allReleases.length}">${allReleases.length}</b> ${allReleases.length === 1 ? 'release' : 'releases'} published</span></p>
   </div>
 </section>
 <section class="section">
@@ -250,9 +290,9 @@ export const page = {
   <div class="shell">
     <div class="section-head"><span class="eyebrow">Why these builds</span><h2>Built to be lived with</h2></div>
     <div class="grid grid-3">
-      <div class="card feature"><span class="icon-badge">${FEATURE_ICONS.shield}</span><h3>Signed and verified</h3><p class="muted">User builds signed with my own release keys, SELinux enforcing and verified boot on the system partitions. Every file ships with a SHA-256 checksum.</p></div>
-      <div class="card feature"><span class="icon-badge">${FEATURE_ICONS.notes}</span><h3>Honest release notes</h3><p class="muted">What changed, what is fixed and what still does not work, written for each build. Nothing hidden in a Telegram post.</p></div>
-      <div class="card feature"><span class="icon-badge">${FEATURE_ICONS.update}</span><h3>Easy updates</h3><p class="muted">Same keys between builds, so updates install over the top without losing data. Clean-flash builds are marked clearly.</p></div>
+      <div class="card feature"><span class="icon-badge">${shapeSvg('cookie')}${FEATURE_ICONS.shield}</span><h3>Signed and verified</h3><p class="muted">User builds signed with my own release keys, SELinux enforcing and verified boot on the system partitions. Every file ships with a SHA-256 checksum.</p></div>
+      <div class="card feature"><span class="icon-badge">${shapeSvg('pill')}${FEATURE_ICONS.notes}</span><h3>Honest release notes</h3><p class="muted">What changed, what is fixed and what still does not work, written for each build. Nothing hidden in a Telegram post.</p></div>
+      <div class="card feature"><span class="icon-badge">${shapeSvg('circle')}${FEATURE_ICONS.update}</span><h3>Easy updates</h3><p class="muted">Same keys between builds, so updates install over the top without losing data. Clean-flash builds are marked clearly.</p></div>
     </div>
   </div>
 </section>
@@ -267,11 +307,12 @@ export const page = {
   </div>
 </section>
 <section class="section-band">
-  <div class="shell band-in">
+  <div class="shell"><div class="band-in">
+    <span class="band-shapes" aria-hidden="true">${shapeSvg('sunny', 's1')}${shapeSvg('clover', 's2')}</span>
     <div><h2>Found a bug? Missing a device?</h2>
     <p>Support happens in the open on GitHub Issues: logs, fixes and answers stay searchable for everyone.</p></div>
-    <a class="btn btn-accent" href="${ctx.REPO}/issues" rel="noopener">Open an issue</a>
-  </div>
+    <a class="btn btn-accent" href="${ctx.REPO}/issues" rel="noopener">Open an issue <span class="arr" aria-hidden="true">→</span></a>
+  </div></div>
 </section>` });
   },
 
@@ -415,6 +456,7 @@ ${hero(ctx, [['Home', ''], ['Updates', 'updates/']], '<h1>Updates</h1><p class="
     <li><h3>Reboot to sideload</h3><p class="muted">With USB debugging on: <code>adb reboot sideload-auto-reboot</code></p></li>
     <li><h3>Send the update</h3><p class="muted"><code>adb sideload &lt;rom&gt;.zip</code>. The phone reboots by itself when it is done.</p></li>
   </ol>
+  ${updateDemo()}
   <p class="muted">Updates over the air from Settings are coming: see the <a href="${BASE}releases/">releases</a> for news.</p>
 </div></section>` });
   },
@@ -441,7 +483,7 @@ ${hero(ctx, [['Home', ''], ['Support', 'support/']], `<h1>Support</h1><p class="
 
   notFound(ctx) {
     return layout(ctx, { title: 'Page not found', body: `
-<section class="page-hero not-found"><div class="shell narrow center"><span class="code404 mono" aria-hidden="true">404</span><h1>Page not found</h1><p class="lead">That address does not exist here: the page may have moved, or the link has a typo. Try one of these instead.</p>
+<section class="page-hero not-found"><div class="shell narrow center"><span class="code404" aria-hidden="true"><span>4</span><span>0</span><span>4</span></span><h1>Page not found</h1><p class="lead">That address does not exist here: the page may have moved, or the link has a typo. Try one of these instead.</p>
 <div class="actions"><a class="btn btn-accent" href="${ctx.BASE}">Go to the home page</a><a class="btn btn-ghost" href="${ctx.BASE}devices/">Browse devices</a><a class="btn btn-ghost" href="${ctx.BASE}releases/">See all releases</a><a class="btn btn-ghost" href="${ctx.BASE}install/">Install guide</a><a class="btn btn-ghost" href="${ctx.BASE}support/">Get support</a></div></div></section>`, noindex: true });
   },
 };
