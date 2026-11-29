@@ -173,18 +173,15 @@
 
   // ---- reveal on scroll: blocks rise in with a spring, siblings one after another
   if (moving() && 'IntersectionObserver' in window) {
-    const sel = '.section-head, main .card, .rel-latest, .rel-old, .steps li, .dev-head, .dev-all, .prose > h2, .prose > .table-wrap, .prose > .pre-wrap, .prose > blockquote, .prose > details, .faq details, .stats > div, .site-stats > span, .band-in, .demo, .inst-card, .filters, .release-hero .banner';
-    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+    const sel = '.section-head, main .card, .rel-latest, .rel-old, .steps li, .dev-head, .dev-all, .faq details, .stats > div, .site-stats > span, .band-in, .demo, .inst-card, .release-hero .banner';
+    const io = new IntersectionObserver((entries) => { let n = 0; entries.forEach((e) => {
       if (!e.isIntersecting) return;
-      const el = e.target; el.classList.add('in'); io.unobserve(el);
+      const el = e.target; el.style.setProperty('--rv-d', `${Math.min(n++, 5) * 60}ms`); el.classList.add('in'); io.unobserve(el);
       // once in place, hand the element back to its own hover transitions
       setTimeout(() => { el.classList.toggle('rv', false); el.classList.toggle('in', false); el.style.removeProperty('--rv-d'); }, 1300);
-    }), { threshold: 0 });
-    const seen = new Map();
+    }); }, { threshold: 0 });
     $$(sel).forEach((el) => {
       if (el.closest('.hero-card')) return;
-      const n = seen.get(el.parentElement) || 0; seen.set(el.parentElement, n + 1);
-      el.style.setProperty('--rv-d', `${Math.min(n, 6) * 70}ms`);
       el.classList.add('rv'); io.observe(el);
     });
   }
@@ -252,6 +249,7 @@
       const p = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
       bar.style.setProperty('--p', p.toFixed(4));
       bar.toggleAttribute('data-done', p > 0.995 || !moving());
+      bar.toggleAttribute('data-on', scrollY > 8);
     };
     addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(upd); }, { passive: true });
     addEventListener('resize', upd); upd();
@@ -262,9 +260,12 @@
   if (fab) {
     fab.hidden = false;
     const foot = $('.footer');
+    let lastY = scrollY, up = false;
     const showFab = () => {
       const footTop = foot ? foot.getBoundingClientRect().top : Infinity;
-      const on = scrollY > 900 && footTop > innerHeight - 24;
+      if (Math.abs(scrollY - lastY) > 4) { up = scrollY < lastY; lastY = scrollY; }
+      const menuOpen = document.querySelector('.menu-btn[aria-expanded="true"]');
+      const on = scrollY > 900 && up && !menuOpen && footTop > innerHeight - 24;
       fab.classList.toggle('on', on); fab.tabIndex = on ? 0 : -1; fab.setAttribute('aria-hidden', String(!on));
     };
     showFab(); addEventListener('scroll', showFab, { passive: true }); addEventListener('resize', showFab);
