@@ -9,7 +9,13 @@
   const moving = () => !reduced.matches;
   if (moving()) root.classList.add('motion');
   // run a DOM change as a View Transition where the browser has them (and motion is allowed)
-  const transition = (fn) => (document.startViewTransition && moving() ? document.startViewTransition(fn) : fn());
+  const transition = (fn, kind) => {
+    if (!document.startViewTransition || !moving()) { fn(); return null; }
+    root.classList.add(`vt-${kind}`);
+    const vt = document.startViewTransition(fn);
+    vt.finished.finally(() => root.classList.toggle(`vt-${kind}`, false));
+    return vt;
+  };
 
   // ---- theme: system (default) -> light -> dark, remembered; the inline script in <head> applies it before first paint
   const themeBtn = $('[data-theme-toggle]'); const themeStatus = $('[data-theme-status]');
@@ -31,7 +37,8 @@
     // the new theme grows out of the button as a circle
     const r = themeBtn.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2;
     const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    const vt = transition(() => paintTheme(next, true));
+    themeBtn.classList.add('turned');
+    const vt = transition(() => paintTheme(next, true), 'theme');
     vt?.ready?.then(() => document.documentElement.animate(
       { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
       { duration: 650, easing: 'cubic-bezier(.2,0,0,1)', pseudoElement: '::view-transition-new(root)' }));
@@ -90,6 +97,21 @@
     tkBtn.setAttribute('aria-label', paused ? 'Play the news ticker' : 'Pause the news ticker');
   });
 
+  // the ticker carries on between pages: remember where it was when leaving, start there on the next page
+  const tkTrack = $('.tk-track', tk || document);
+  if (tkTrack && moving()) {
+    const dur = parseFloat(getComputedStyle(tk).getPropertyValue('--tk-dur')) * 1000 || 0;
+    try {
+      const s = JSON.parse(sessionStorage.getItem('ticker') || 'null');
+      if (s && s.dur === dur && dur > 0) tkTrack.style.animationDelay = `-${Math.round((s.t + (Date.now() - s.at)) % dur)}ms`;
+    } catch {}
+    addEventListener('pagehide', () => {
+      const a = tkTrack.getAnimations?.()[0];
+      if (!a || a.currentTime == null) return;
+      try { sessionStorage.setItem('ticker', JSON.stringify({ t: a.currentTime % dur, at: Date.now(), dur })); } catch {}
+    });
+  }
+
   // focused ticker link: bring its start to the left edge of the view (long items on phones)
   const tkView = $('.tk-view', tk || document);
   tk?.addEventListener('focusin', (e) => {
@@ -104,7 +126,7 @@
   const list = $('[data-filterable]'); const filterStatus = $('[data-filter-status]');
   $$('[data-filter]').forEach((b) => b.addEventListener('click', () => {
     $$('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    transition(() => $$('[data-device]', list).forEach((g) => { g.hidden = !!b.dataset.filter && g.dataset.device !== b.dataset.filter; }));
+    transition(() => $$('[data-device]', list).forEach((g) => { g.hidden = !!b.dataset.filter && g.dataset.device !== b.dataset.filter; }), 'soft');
     if (filterStatus) { const n = $$('[data-release]', list).filter((li) => !li.closest('[hidden]')).length; filterStatus.textContent = `Showing ${n} ${n === 1 ? 'release' : 'releases'}${b.dataset.filter ? ` for ${b.textContent}` : ''}`; }
   }));
 
@@ -157,7 +179,7 @@
       const el = e.target; el.classList.add('in'); io.unobserve(el);
       // once in place, hand the element back to its own hover transitions
       setTimeout(() => { el.classList.toggle('rv', false); el.classList.toggle('in', false); el.style.removeProperty('--rv-d'); }, 1300);
-    }), { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    }), { threshold: 0 });
     const seen = new Map();
     $$(sel).forEach((el) => {
       if (el.closest('.hero-card')) return;
@@ -193,11 +215,12 @@
       $$('.blob', deco || hero).forEach((b) => { const d = +b.dataset.depth || 20; b.style.setProperty('--px', `${dx * d}px`); b.style.setProperty('--py', `${dy * d}px`); });
     });
     heroCard?.addEventListener('pointermove', (e) => {
+      heroCard.classList.add('tilting');
       const r = heroCard.getBoundingClientRect();
       const dx = (e.clientX - r.left) / r.width - 0.5; const dy = (e.clientY - r.top) / r.height - 0.5;
       heroCard.style.transform = `perspective(1000px) rotateX(${(-dy * 5).toFixed(2)}deg) rotateY(${(dx * 6).toFixed(2)}deg) translateY(-4px)`;
     });
-    heroCard?.addEventListener('pointerleave', () => { heroCard.style.transform = ''; });
+    heroCard?.addEventListener('pointerleave', () => { heroCard.classList.toggle('tilting', false); heroCard.style.transform = ''; });
   }
 
   // ---- numbers count up when they come into view
