@@ -212,7 +212,7 @@ root.replaceChildren(
   h('div', { class: 'inst-card' }, h('h2', {}, 'Your phone'),
     h('div', { class: 'filters', role: 'group', 'aria-label': 'Choose your phone' }, devices.map((d) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': 'false',
       onclick: (e) => { root.querySelectorAll('.inst-dev').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.target.setAttribute('aria-pressed', 'true'); loadDevice(d.codename); }, }, d.name)).map((b) => { b.classList.add('inst-dev'); return b; }))),
-  h('div', { class: 'filters', id: 'inst-flows', role: 'group', 'aria-label': 'What to do' }),
+  h('div', { class: 'inst-card' }, h('h2', {}, 'What to do'), h('div', { class: 'filters', id: 'inst-flows', role: 'group', 'aria-label': 'What to do' })),
   h('div', { id: 'inst-flow' }),
   h('details', { class: 'inst-card', open: true }, h('summary', {}, 'Log'), logBox,
     h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => navigator.clipboard.writeText(logBox.textContent) }, 'Copy log')),

@@ -291,8 +291,8 @@ export const page = {
     <div class="section-head"><span class="eyebrow">Why these builds</span><h2>Built to be lived with</h2></div>
     <div class="grid grid-3">
       <div class="card feature"><span class="icon-badge">${shapeSvg('cookie')}${FEATURE_ICONS.shield}</span><h3>Signed and verified</h3><p class="muted">User builds signed with my own release keys, SELinux enforcing and verified boot on the system partitions. Every file ships with a SHA-256 checksum.</p></div>
-      <div class="card feature"><span class="icon-badge">${shapeSvg('pill')}${FEATURE_ICONS.notes}</span><h3>Honest release notes</h3><p class="muted">What changed, what is fixed and what still does not work, written for each build. Nothing hidden in a Telegram post.</p></div>
-      <div class="card feature"><span class="icon-badge">${shapeSvg('circle')}${FEATURE_ICONS.update}</span><h3>Easy updates</h3><p class="muted">Same keys between builds, so updates install over the top without losing data. Clean-flash builds are marked clearly.</p></div>
+      <div class="card feature"><span class="icon-badge">${shapeSvg('cookie')}${FEATURE_ICONS.notes}</span><h3>Honest release notes</h3><p class="muted">What changed, what is fixed and what still does not work, written for each build. Nothing hidden in a Telegram post.</p></div>
+      <div class="card feature"><span class="icon-badge">${shapeSvg('cookie')}${FEATURE_ICONS.update}</span><h3>Easy updates</h3><p class="muted">Same keys between builds, so updates install over the top without losing data. Clean-flash builds are marked clearly.</p></div>
     </div>
   </div>
 </section>
@@ -418,7 +418,7 @@ ${hero(ctx, [['Home', ''], ['Install', 'install/']], `<h1>Install</h1><p class="
 <section class="section tight"><div class="shell">
   <div class="section-head"><span class="eyebrow">Guides per device</span><h2>Your phone</h2></div>
   <div class="grid">${devices.map((d) => `<div class="card"><span class="mono tag">${esc(d.codename)}</span><h3>${esc(d.name)}</h3>
-    <div class="actions">${d.latest ? `<a class="btn btn-accent btn-sm" href="${BASE}${d.latest.route}${stepsAnchor.get(d.latest.route) ? `#${stepsAnchor.get(d.latest.route)}` : ''}">Install the latest</a>` : ''}${d.guides.slice(0, 3).map((g) => `<a class="btn btn-ghost btn-sm" href="${BASE}${g.route}">${esc(g.title)}</a>`).join('')}</div></div>`).join('')}</div>
+    ${!d.latest && !d.guides.length ? '<p class="muted">Past builds only. Its old builds and notes are on the device page.</p>' : ''}<div class="actions">${!d.latest && !d.guides.length ? `<a class="btn btn-ghost btn-sm" href="${BASE}${d.route}">Open device</a>` : ''}${d.latest ? `<a class="btn btn-accent btn-sm" href="${BASE}${d.latest.route}${stepsAnchor.get(d.latest.route) ? `#${stepsAnchor.get(d.latest.route)}` : ''}">Install the latest</a>` : ''}${d.guides.slice(0, 3).map((g) => `<a class="btn btn-ghost btn-sm" href="${BASE}${g.route}">${esc(g.title)}</a>`).join('')}</div></div>`).join('')}</div>
 </div></section>` });
   },
 
