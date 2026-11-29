@@ -370,9 +370,9 @@ a.card:active{transform:scale(.98);border-radius:var(--sh-l)}
 /* spotlight that follows the pointer (site.js sets --mx/--my) */
 .device-card::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:radial-gradient(320px circle at var(--mx,50%) var(--my,0%),color-mix(in srgb,var(--md-primary-container) 30%,transparent),transparent 70%);opacity:0;transition:opacity 300ms var(--ease-fx);pointer-events:none}
 .device-card:hover::after{opacity:1}
-.device-card .dev-glyph{position:absolute;right:-30px;bottom:-30px;width:120px;height:120px;z-index:-1;color:color-mix(in srgb,var(--md-primary-container) 35%,transparent);transition:transform var(--d-bouncy) var(--spring-bouncy),color 300ms}
+.device-card .dev-glyph{position:absolute;right:-34px;bottom:-34px;width:112px;height:112px;z-index:-1;color:color-mix(in srgb,var(--md-primary-container) 22%,transparent);transition:transform var(--d-bouncy) var(--spring-bouncy),color 300ms}
 .device-card .dev-glyph path{fill:currentColor}
-.device-card:hover .dev-glyph{transform:rotate(30deg) scale(1.1);color:color-mix(in srgb,var(--md-primary-container) 60%,transparent)}
+.device-card:hover .dev-glyph{transform:rotate(30deg) scale(1.1);color:color-mix(in srgb,var(--md-primary-container) 45%,transparent)}
 .device-card:hover .dev-glyph path{d:var(--shape-burst)}
 .device-card p{margin:0}
 .device-card .more{margin-top:auto;padding-top:10px}
@@ -458,8 +458,8 @@ a.card:active{transform:scale(.98);border-radius:var(--sh-l)}
 .prose .anchor{position:absolute;left:-1em;opacity:0;text-decoration:none;color:var(--md-outline);font-weight:400;transition:opacity 200ms,transform var(--d-fast) var(--spring-fast);transform:translateX(6px)}
 .prose h2:hover .anchor,.prose h3:hover .anchor{opacity:1;transform:none}
 @media (max-width:900px){.prose .anchor{display:none}}
-.prose blockquote{margin:22px 0;padding:16px 22px;background:var(--md-secondary-container);border-radius:var(--sh-xs) var(--sh-xl) var(--sh-xl) var(--sh-xs);color:var(--md-on-secondary-container);position:relative}
-.prose blockquote::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:5px;border-radius:var(--sh-full);background:var(--md-primary)}
+.prose blockquote{margin:22px 0;padding:16px 24px 16px 34px;background:var(--md-secondary-container);border-radius:var(--sh-xl);color:var(--md-on-secondary-container);position:relative}
+.prose blockquote::before{content:"";position:absolute;left:14px;top:20px;bottom:20px;width:5px;border-radius:var(--sh-full);background:var(--md-primary)}
 .prose blockquote p{margin:8px 0}
 .prose blockquote a{color:inherit}
 :not(pre)>code{font:500 .86em var(--mono);background:var(--md-surface-container-high);color:var(--md-on-surface);padding:2px 7px;border-radius:var(--sh-s);overflow-wrap:anywhere}
@@ -621,6 +621,7 @@ body:has(.menu-btn[aria-expanded="true"]) .fab{opacity:0;visibility:hidden}
 .inst-card[open]>summary{margin-bottom:8px}
 .inst-card p{margin:0 0 12px}
 .inst-card .filters{margin-bottom:0}
+.card h3+.actions{margin-top:16px}
 .inst-card:has(#inst-flows:empty){display:none}
 #installer>.filters{margin-top:6px}
 .inst-opt{display:flex;gap:14px;align-items:flex-start;margin:10px 0;padding:16px 20px;border-radius:var(--sh-li);background:var(--md-surface-container);cursor:pointer;transition:border-radius var(--d) var(--spring),background 200ms}
