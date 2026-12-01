@@ -21,7 +21,7 @@ const root = $('#installer');
 const BASE = root.dataset.base;
 const devices = JSON.parse($('#installer-devices').textContent); // [{codename, name, url}]
 
-const state = { cfg: null, flow: null, files: new Map(), verified: new Map(), opts: {}, fb: null, running: false };
+const state = { cfg: null, flow: null, files: new Map(), verified: new Map(), opts: {}, fb: null, running: false, downloading: false };
 
 // ---------- log ----------
 const logBox = h('pre', { class: 'inst-log', role: 'log', 'aria-label': 'Installer log', tabindex: '0' });
@@ -67,10 +67,11 @@ function renderFlow() {
   for (const [k, o] of Object.entries(f.options || {})) {
     state.opts[k] = o.default;
     box.append(h('label', { class: 'inst-opt' },
-      h('input', { type: 'checkbox', checked: o.default, onchange: (e) => { state.opts[k] = e.target.checked; renderFiles(); } }),
+      h('input', { type: 'checkbox', checked: o.default, onchange: (e) => { state.opts[k] = e.target.checked; for (const [id, sp] of Object.entries(state.cfg.files)) if (typeof sp.match === 'object') { state.files.delete(id); state.verified.delete(id); } renderFiles(); } }),
       h('span', {}, h('b', {}, o.label), h('br'), h('span', { class: 'muted' }, o.help || ''))));
   }
   box.append(h('div', { id: 'inst-files' }));
+  queueMicrotask(() => { checkCache(neededFiles()); loadCachedStock(); });
   box.append(h('div', { class: 'inst-card' },
     h('h2', {}, 'Run'),
     h('p', { class: 'muted' }, 'Connect the phone in FASTBOOT mode with a good USB cable, directly to the computer (no hub). Keep this tab open and the computer awake until it says done.'),
@@ -101,28 +102,210 @@ function renderFiles() {
     const s = state.cfg.sources[src];
     const table = h('table', {}, h('caption', {}, `Files for: ${s.title}`), h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'File'), h('th', { scope: 'col' }, 'Size'), h('th', { scope: 'col' }, 'Check'))),
       h('tbody', {}, ids.map((id) => {
-        const file = state.files.get(id); const v = state.verified.get(id);
+        const entry = state.files.get(id); const v = state.verified.get(id);
+        const list = Array.isArray(entry) ? entry : entry ? [entry] : [];
+        const file = list.length ? { name: list.map((f) => f.name).join(' + '), size: list.reduce((n, f) => n + f.size, 0) } : null;
         return h('tr', {}, h('td', { class: 'mono' }, file?.name || state.cfg.files[id].label),
           h('td', {}, file ? fmtBytes(file.size) : '-'),
           h('td', { class: v === true ? 'ok' : v === false ? 'bad' : 'muted' }, !file ? 'missing' : v === true ? 'SHA-256 OK' : v === false ? 'WRONG FILE' : typeof v === 'string' ? v : 'not checked'));
       })));
-    box.append(h('div', { class: 'inst-card' }, h('h2', {}, s.title), h('p', { class: 'muted' }, s.help),
-      h('div', { class: 'actions' },
-        h('label', { class: 'btn btn-ghost btn-sm' }, 'Select files', h('input', { type: 'file', class: 'file-in', multiple: true, onchange: (e) => addFiles(e.target.files) })),
-        h('label', { class: 'btn btn-ghost btn-sm' }, 'Select folder', h('input', { type: 'file', class: 'file-in', webkitdirectory: true, onchange: (e) => addFiles(e.target.files) })),
-        h('button', { class: 'btn btn-accent btn-sm', type: 'button', onclick: () => verify(ids) }, 'Check files')),
+    const auto = s.download && releaseTag();
+    const manual = h('div', { class: 'actions' },
+      h('label', { class: 'btn btn-ghost btn-sm' }, 'Select files', h('input', { type: 'file', class: 'file-in', multiple: true, onchange: (e) => addFiles(e.target.files) })),
+      h('label', { class: 'btn btn-ghost btn-sm' }, 'Select folder', h('input', { type: 'file', class: 'file-in', webkitdirectory: true, onchange: (e) => addFiles(e.target.files) })),
+      h('button', { class: auto ? 'btn btn-ghost btn-sm' : 'btn btn-accent btn-sm', type: 'button', onclick: () => verify(ids) }, 'Check files'));
+    box.append(h('div', { class: 'inst-card' }, h('h2', {}, s.title),
+      auto ? h('p', { class: 'muted' }, s.autoHelp || `The files of release ${releaseTag()} are downloaded into this browser and checked against the release's SHA256SUMS.`) : h('p', { class: 'muted' }, s.help),
+      auto ? h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-accent btn-sm', type: 'button', disabled: state.downloading, onclick: () => autoDownload(ids) }, state.downloading ? 'Downloading...' : 'Download and check'),
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', disabled: state.downloading, onclick: () => clearDownloads(false) }, 'Remove cached builds')) : manual,
+      auto ? h('details', {}, h('summary', {}, 'Use files I downloaded myself'), h('p', { class: 'muted' }, s.help), manual) : '',
+      !auto && ids.some((id) => state.cfg.files[id].sha256) ? h('p', { class: 'muted' }, 'Checked stock files are kept in this browser, so you only select them once. ',
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { if (confirm('Remove the stock firmware kept in this browser? You will have to select it again next time.')) clearDownloads(true); } }, 'Forget stock files')) : '',
       h('div', { class: 'table-wrap' }, table)));
   }
   updateStart();
 }
 
+// a file's name pattern can depend on the flow options: {"gapps": "...GAPPS...", "default": "..."}
+function matchOf(spec) {
+  if (typeof spec.match === 'string') return spec.match;
+  for (const [k, rx] of Object.entries(spec.match)) if (k !== 'default' && state.opts[k]) return rx;
+  return spec.match.default;
+}
+
 function addFiles(list) {
   for (const file of list) {
     for (const [id, spec] of Object.entries(state.cfg.files)) {
-      if (new RegExp(spec.match).test(file.name)) { state.files.set(id, file); state.verified.delete(id); }
+      if (!new RegExp(matchOf(spec)).test(file.name)) continue;
+      if (spec.multi) { // several sparse parts of one image, flashed in name order
+        const parts = (Array.isArray(state.files.get(id)) ? state.files.get(id) : []).filter((f) => f.name !== file.name);
+        state.files.set(id, [...parts, file].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })));
+      } else state.files.set(id, file);
+      state.verified.delete(id);
     }
   }
   renderFiles();
+}
+
+// ---------- automatic download: release assets through the CORS proxy into the browser's private storage ----------
+const releaseTag = () => devices.find((x) => x.codename === state.cfg?.codename)?.release || null;
+const parseSums = (text) => new Map(text.split('\n').map((l) => l.trim().split(/\s+\*?/)).filter((p) => p.length >= 2)
+  .map(([hash, name]) => [name.split('/').pop(), hash.toLowerCase()]));
+
+async function opfsDir() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('installer', { create: true });
+}
+// cache index: { <sha256>: { name, device, kind: 'release' | 'stock', tag } }. Files are stored by hash, so a file
+// that did not change between builds is never downloaded twice. Stock files (pinned hashes) are kept until the
+// user removes them; a device's release files are dropped only once a newer release replaces them.
+async function readIndex(dir) {
+  try { return JSON.parse(await (await (await dir.getFileHandle('index.json')).getFile()).text()); } catch { return {}; }
+}
+async function writeIndex(dir, idx) {
+  const w = await (await dir.getFileHandle('index.json', { create: true })).createWritable(); await w.write(JSON.stringify(idx)); await w.close();
+}
+async function cachedFile(dir, hash, name) {
+  try { await dir.getFileHandle(`${hash}.ok`); return new File([await (await dir.getFileHandle(hash)).getFile()], name); } catch { return null; }
+}
+async function dropHash(dir, hash) {
+  for (const n of [hash, `${hash}.ok`]) await dir.removeEntry(n).catch(() => {});
+}
+
+// download one asset into OPFS while hashing it; resumes a partial download; a verified copy is reused
+async function fetchToOpfs(url, name, hash, onProgress, meta = {}) {
+  const dir = await opfsDir();
+  const hit = await cachedFile(dir, hash, name);
+  if (hit) { onProgress(1); log(`${name}: already in this browser (cached)`, 'dim'); return hit; }
+  const fh = await dir.getFileHandle(hash, { create: true });
+  let have = (await fh.getFile()).size;
+  const hasher = await createSHA256(); hasher.init();
+  if (have) { const r = (await fh.getFile()).stream().getReader(); for (;;) { const { value, done } = await r.read(); if (done) break; hasher.update(value); } }
+  const res = await fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {} });
+  if (!res.ok) throw new Error(`${name}: download failed (HTTP ${res.status})`);
+  const w = await fh.createWritable({ keepExistingData: have > 0 && res.status === 206 });
+  if (have && res.status !== 206) { have = 0; hasher.init(); }
+  await w.seek(have);
+  const total = have + Number(res.headers.get('Content-Length') || 0);
+  const reader = res.body.getReader(); let done = have; let buf = []; let bufLen = 0;
+  const flush = async () => { if (!bufLen) return; const b = new Uint8Array(bufLen); let o = 0; for (const c of buf) { b.set(c, o); o += c.length; } await w.write(b); buf = []; bufLen = 0; };
+  for (;;) {
+    const { value, done: end } = await reader.read(); if (end) break;
+    hasher.update(value); buf.push(value); bufLen += value.length; done += value.length;
+    if (bufLen >= 8 << 20) await flush();
+    if (total) onProgress(done / total);
+  }
+  await flush(); await w.close();
+  const got = hasher.digest('hex');
+  if (got !== hash) { await dir.removeEntry(hash).catch(() => {}); throw new Error(`${name}: SHA-256 mismatch after download (got ${got})`); }
+  await dir.getFileHandle(`${hash}.ok`, { create: true });
+  const idx = await readIndex(dir); idx[hash] = { name, ...meta }; await writeIndex(dir, idx);
+  return new File([await (await dir.getFileHandle(hash)).getFile()], name);
+}
+
+// drop this device's cached release files that the current release no longer lists (a newer build replaced them)
+async function pruneOldBuilds(device, keep) {
+  const dir = await opfsDir(); const idx = await readIndex(dir); let n = 0;
+  for (const [hash, e] of Object.entries(idx)) {
+    if (e.kind === 'release' && e.device === device && !keep.has(hash)) { await dropHash(dir, hash); delete idx[hash]; n++; }
+  }
+  if (n) { await writeIndex(dir, idx); log(`Removed ${n} cached file(s) of an older build.`, 'dim'); }
+}
+
+// mark files that are already cached for the current release, without downloading anything big
+async function checkCache(ids) {
+  const src = state.cfg.sources.release; const tag = releaseTag();
+  if (!src?.download || !tag || !('storage' in navigator)) return;
+  try {
+    const url = (name) => src.download.replace('{tag}', encodeURIComponent(tag)).replace('{name}', encodeURIComponent(name));
+    const res = await fetch(url('SHA256SUMS')); if (!res.ok) return;
+    const text = await res.text(); const sums = parseSums(text); const dir = await opfsDir();
+    await pruneOldBuilds(state.cfg.codename, new Set(sums.values()));
+    for (const id of ids) {
+      const spec = state.cfg.files[id];
+      if (spec.from !== 'release') continue;
+      if (spec.checksums) { state.files.set(id, new File([text], 'SHA256SUMS')); state.verified.set(id, true); continue; }
+      const rx = new RegExp(matchOf(spec));
+      const names = [...sums.keys()].filter((n) => rx.test(n)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+      if (!names.length) continue;
+      const got = []; for (const n of names) { const f = await cachedFile(dir, sums.get(n), n); if (!f) break; got.push(f); }
+      if (got.length === names.length && (spec.multi || got.length === 1)) { state.files.set(id, spec.multi ? got : got[0]); state.verified.set(id, true); }
+    }
+    renderFiles();
+  } catch { /* offline or no storage: the Download button still works */ }
+}
+
+async function autoDownload(ids) {
+  const src = state.cfg.sources.release; const tag = releaseTag();
+  const url = (name) => src.download.replace('{tag}', encodeURIComponent(tag)).replace('{name}', encodeURIComponent(name));
+  state.downloading = true; updateStart();
+  try {
+    try { await navigator.storage.persist?.(); } catch {}
+    log(`Release ${tag}: reading SHA256SUMS`);
+    const res = await fetch(url('SHA256SUMS'));
+    if (!res.ok) throw new Error(`SHA256SUMS: HTTP ${res.status}`);
+    const text = await res.text(); const sums = parseSums(text);
+    await pruneOldBuilds(state.cfg.codename, new Set(sums.values()));
+    for (const id of ids) {
+      const spec = state.cfg.files[id];
+      if (spec.checksums) { state.files.set(id, new File([text], 'SHA256SUMS')); state.verified.set(id, true); continue; }
+      if (state.verified.get(id) === true) continue;
+      const rx = new RegExp(matchOf(spec));
+      const names = [...sums.keys()].filter((n) => rx.test(n)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+      if (!names.length) throw new Error(`The release has no file for ${spec.label}.`);
+      if (!spec.multi && names.length > 1) throw new Error(`The release has several files for ${spec.label}: ${names.join(', ')}`);
+      const got = [];
+      for (const name of names) {
+        log(`Downloading ${name}`);
+        got.push(await fetchToOpfs(url(name), name, sums.get(name), (p) => { state.verified.set(id, `downloading ${Math.floor(p * 100)} %`); progress(`Downloading ${name}`, p); if (Math.random() < 0.02) renderFiles(); },
+          { device: state.cfg.codename, kind: 'release', tag }));
+        log(`${name}: SHA-256 OK`, 'ok');
+      }
+      progress('', null);
+      state.files.set(id, spec.multi ? got : got[0]); state.verified.set(id, true); renderFiles();
+    }
+    log('All files downloaded and verified.', 'ok');
+  } catch (e) { log(`Download stopped: ${e.message}`, 'bad'); progress('', null); }
+  finally { state.downloading = false; renderFiles(); }
+}
+
+async function clearDownloads(includeStock = false) {
+  try {
+    const dir = await opfsDir(); const idx = await readIndex(dir); let n = 0;
+    for (const [hash, e] of Object.entries(idx)) {
+      if (e.kind === 'stock' && !includeStock) continue;
+      await dropHash(dir, hash); delete idx[hash]; n++;
+    }
+    await writeIndex(dir, idx);
+    for (const [id, sp] of Object.entries(state.cfg.files)) if (sp.from === 'release' || includeStock) { state.files.delete(id); state.verified.delete(id); }
+    log(`Removed ${n} cached file(s)${includeStock ? '' : ' (stock firmware kept)'}.`, 'ok'); renderFiles();
+  } catch (e) { log(`Nothing to remove (${e.message})`, 'dim'); }
+}
+
+// stock firmware picked by the user once: pinned hash verified, then kept in this browser for every later run
+async function cacheStockFile(id, file) {
+  const spec = state.cfg.files[id]; if (!spec?.sha256 || !('storage' in navigator)) return file;
+  try {
+    const dir = await opfsDir(); const hit = await cachedFile(dir, spec.sha256, file.name); if (hit) return hit;
+    const w = await (await dir.getFileHandle(spec.sha256, { create: true })).createWritable(); await file.stream().pipeTo(w);
+    await dir.getFileHandle(`${spec.sha256}.ok`, { create: true });
+    const idx = await readIndex(dir); idx[spec.sha256] = { name: file.name, device: state.cfg.codename, kind: 'stock' }; await writeIndex(dir, idx);
+    return new File([await (await dir.getFileHandle(spec.sha256)).getFile()], file.name);
+  } catch { return file; }
+}
+
+// stock files cached earlier (pinned hashes): ready without picking them again
+async function loadCachedStock() {
+  if (!('storage' in navigator)) return;
+  try {
+    const dir = await opfsDir();
+    for (const [id, spec] of Object.entries(state.cfg.files)) {
+      if (spec.from === 'release' || !spec.sha256 || state.verified.get(id) === true) continue;
+      const f = await cachedFile(dir, spec.sha256, spec.label); if (f) { state.files.set(id, f); state.verified.set(id, true); }
+    }
+    renderFiles();
+  } catch {}
 }
 
 async function sha256(file, onProgress) {
@@ -143,20 +326,25 @@ async function verify(ids) {
     state.verified.set(sumsId, true);
   }
   for (const id of ids) {
-    const spec = state.cfg.files[id]; const file = state.files.get(id);
-    if (!file || spec.checksums) continue;
-    const want = spec.sha256 || sums?.get(file.name);
-    if (!want) { state.verified.set(id, false); log(`${file.name}: not listed in SHA256SUMS`, 'bad'); renderFiles(); continue; }
-    if (spec.size && file.size !== spec.size) { state.verified.set(id, false); log(`${file.name}: wrong size`, 'bad'); renderFiles(); continue; }
-    const got = await sha256(file, (p) => { state.verified.set(id, `checking ${Math.floor(p * 100)} %`); if (Math.random() < 0.05) renderFiles(); });
-    state.verified.set(id, got === want);
-    log(`${file.name}: ${got === want ? 'SHA-256 OK' : `SHA-256 MISMATCH (got ${got})`}`, got === want ? 'ok' : 'bad');
+    const spec = state.cfg.files[id]; const entry = state.files.get(id);
+    if (!entry || spec.checksums) continue;
+    let ok = true;
+    for (const file of Array.isArray(entry) ? entry : [entry]) {
+      const want = spec.sha256 || sums?.get(file.name);
+      if (!want) { ok = false; log(`${file.name}: not listed in SHA256SUMS`, 'bad'); continue; }
+      if (spec.size && file.size !== spec.size) { ok = false; log(`${file.name}: wrong size`, 'bad'); continue; }
+      const got = await sha256(file, (p) => { state.verified.set(id, `checking ${Math.floor(p * 100)} %`); if (Math.random() < 0.05) renderFiles(); });
+      if (got !== want) ok = false;
+      log(`${file.name}: ${got === want ? 'SHA-256 OK' : `SHA-256 MISMATCH (got ${got})`}`, got === want ? 'ok' : 'bad');
+    }
+    if (ok && spec.sha256 && !Array.isArray(entry)) state.files.set(id, await cacheStockFile(id, entry)); // stock: keep for next time
+    state.verified.set(id, ok);
     renderFiles();
   }
 }
 
 function filesReady() { return neededFiles().every((id) => state.verified.get(id) === true); }
-function updateStart() { const b = $('#inst-start'); if (b) b.disabled = state.running || !state.fb?.isConnected || !filesReady(); }
+function updateStart() { const b = $('#inst-start'); if (b) b.disabled = state.running || state.downloading || !state.fb?.isConnected || !filesReady(); }
 
 // ---------- USB ----------
 async function connect() {

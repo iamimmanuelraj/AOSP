@@ -383,7 +383,7 @@ ${hero(ctx, [['Home', ''], ['Install', 'install/']], `<h1>Install</h1><p class="
 
   webInstall(ctx) {
     const { BASE, installers } = ctx;
-    const list = installers.map((d) => ({ codename: d.codename, name: d.name, url: `${BASE}installer/${d.codename}.json` }));
+    const list = installers.map((d) => ({ codename: d.codename, name: d.name, url: `${BASE}installer/${d.codename}.json`, release: d.latest?.tag || null }));
     return layout(ctx, { title: 'Web installer', route: 'install/web/', description: 'Unlock, install LineageOS or go back to stock from your browser over USB.', body: `
 ${hero(ctx, [['Home', ''], ['Install', 'install/'], ['Web installer', 'install/web/']], `
   <span class="badge">Beta</span>
@@ -395,7 +395,7 @@ ${hero(ctx, [['Home', ''], ['Install', 'install/'], ['Web installer', 'install/w
       <li>Windows: the <a href="https://developer.android.com/studio/run/win-usb" rel="noopener">Google USB driver</a> for the phone in FASTBOOT mode.</li>
       <li>Linux: Android udev rules (package <code>android-udev-rules</code>), and stop <code>adb</code> first: <code>adb kill-server</code>.</li>
       <li>A good USB cable, plugged straight into the computer. Close other tools that use the phone.</li>
-      <li>The files for your flow, downloaded from the release page (browsers cannot download GitHub release files for you). Every file is checked against its SHA-256 before anything is flashed.</li>
+      <li>For devices with automatic downloads, nothing else: the page fetches the release files itself. Otherwise the files for your flow, downloaded from the release page. Every file is checked against its SHA-256 before anything is flashed.</li>
     </ul></details>
   <div id="installer" data-base="${BASE}"><noscript>The web installer needs JavaScript.</noscript></div>
   <script type="application/json" id="installer-devices">${JSON.stringify(list).replace(/</g, '\\u003c')}</script>

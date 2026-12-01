@@ -8,9 +8,20 @@ export async function runFlow(io) {
   const { fb, cfg, flow, files, opts, log } = io;
   const slots = {};
   const slotName = (s) => (s in slots ? slots[s] : s);
-  const steps = flow.steps.filter((s) => !s.if || opts[s.if]);
+  // "if": "opt" runs a step only when that option is on, "!opt" only when it is off
+  const want = (cond) => !cond || (cond.startsWith('!') ? !opts[cond.slice(1)] : !!opts[cond]);
+  const steps = flow.steps.filter((s) => want(s.if));
+  const ran = new Set();
   for (const [i, s] of steps.entries()) {
     const tag = `[${i + 1}/${steps.length}]`;
+    // "when": {"var": "unlocked", "in": ["no"]} runs a step only if the bootloader variable matches right now
+    // "whenRan": "<step id>" runs a step only if that earlier step ran (e.g. reconnect after an unlock that rebooted)
+    if (s.whenRan && !ran.has(s.whenRan)) { log(`${tag} skipped`, 'dim'); continue; }
+    if (s.when) {
+      const v = await fb.getVariable(s.when.var);
+      if (!s.when.in.includes(v)) { log(`${tag} skipped (${s.when.var} = ${v})`, 'dim'); continue; }
+    }
+    if (s.id) ran.add(s.id);
     switch (s.do) {
       case 'check': {
         const v = await fb.getVariable(s.var);
@@ -29,15 +40,28 @@ export async function runFlow(io) {
         break;
       }
       case 'flash': {
-        const file = files.get(s.file);
-        if (!file) throw new Error(`File ${cfg.files[s.file]?.label || s.file} was not selected.`);
-        const targets = s.slot === 'both' ? cfg.slots : s.slot === 'none' ? [null] : [slotName(s.slot)];
+        const got = files.get(s.file);
+        if (!got || (Array.isArray(got) && !got.length)) throw new Error(`File ${cfg.files[s.file]?.label || s.file} was not selected.`);
+        // a file id can hold several sparse parts of one image (release assets are capped at 2 GB): flashed in order
+        const list = Array.isArray(got) ? got : [got];
+        const targets = s.slot === 'both' ? cfg.slots : s.slot === 'none' || !cfg.slots ? [null] : [slotName(s.slot)];
         for (const t of targets) {
           const part = t ? `${s.part}_${t}` : s.part;
-          log(`${tag} flash ${part} <- ${file.name} (${fmtBytes(file.size)})`);
-          await fb.flashBlob(part, 'current', file, (p) => io.progress(`Flashing ${part}`, p));
-          io.progress('', null);
+          for (const [n, file] of list.entries()) {
+            const pn = list.length > 1 ? ` (part ${n + 1}/${list.length})` : '';
+            log(`${tag} flash ${part}${pn} <- ${file.name} (${fmtBytes(file.size)})`);
+            await fb.flashBlob(part, 'current', file, (p) => io.progress(`Flashing ${part}${pn}`, p));
+            io.progress('', null);
+          }
         }
+        break;
+      }
+      case 'checkCommand': {
+        // run a read-only bootloader command and match its output, e.g. "flashing get_unlock_ability"
+        const r = await fb.runCommand(s.cmd);
+        const text = (r.text || '').trim();
+        log(`${tag} ${s.cmd}: ${text || '(no output)'}`);
+        if (!new RegExp(s.expect).test(text)) throw new Error(s.fail || `${s.cmd} did not report ${s.expect}`);
         break;
       }
       case 'erase': log(`${tag} erase ${s.part}`); await fb.runCommand(`erase:${s.part}`); break;

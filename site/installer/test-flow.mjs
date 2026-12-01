@@ -23,28 +23,55 @@ const flow = cfg.flows[flowId];
 if (!flow) { console.error(`flows: ${Object.keys(cfg.flows).join(', ')}`); process.exit(2); }
 for (const [k, o] of Object.entries(flow.options || {})) if (!(k in opts)) opts[k] = o.default;
 
-Object.defineProperty(globalThis.navigator, 'usb', { value: new WebUSB({ allowAllDevices: true }), configurable: true });
+// browser API the fastboot library reads image data with; Node has Blob but no FileReader
+globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then((r) => { this.result = r; this.onload?.({ target: this }); }, (e) => { this.error = e; this.onerror?.(e); }); } };
+// node-usb gives every bulk transfer a 1 s timeout (browsers have none); the TB-X304L bootloader pauses longer
+// while it takes in a 511 MB chunk, which aborted the transfer ("Cancelled"). Allow 60 s per transfer instead.
+{
+  const { createRequire } = await import('node:module');
+  const { UsbDevice } = createRequire(import.meta.url)('usb/index.js');
+  for (const m of ['transferOut', 'transferIn']) {
+    const orig = UsbDevice.prototype[m];
+    UsbDevice.prototype[m] = function (ep, data, timeout) { return orig.call(this, ep, data, timeout ?? 60000); };
+  }
+}
+const webusb = new WebUSB({ allowAllDevices: true });
+// the stock filter reads every USB device and throws on the first one this user may not open (webcam, Bluetooth):
+// treat those as "no match" instead
+const filterDevice = webusb.filterDevice.bind(webusb);
+webusb.filterDevice = (device, filters) => { try { return filterDevice(device, filters); } catch { return false; } };
+Object.defineProperty(globalThis.navigator, 'usb', { value: webusb, configurable: true });
+// android-fastboot re-validates every newly connected USB device; in Node (allowAllDevices) that includes the
+// tablet's Android/recovery personalities, which have no fastboot interface. A browser never sees those.
+process.on('uncaughtException', (e) => { if (e?.name === 'UsbError' || /_validateAndConnectDevice/.test(e?.stack || '')) console.log(`        (ignored non-fastboot USB device: ${e.message})`); else { console.error(e); process.exit(1); } });
 const t0 = Date.now();
 const log = (m, cls = '') => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(7)}s ${cls === 'bad' ? '!! ' : ''}${m}`);
 setDebugLevel(0);
 
 // files: match names to ids, verify like the web page (SHA256SUMS for release files, pinned hashes for others)
 const files = new Map();
-for (const p of paths) for (const [id, spec] of Object.entries(cfg.files)) {
-  if (new RegExp(spec.match).test(path.basename(p))) files.set(id, Object.assign(await fs.openAsBlob(p), { name: path.basename(p), path: p }));
+const matchOf = (spec) => typeof spec.match === 'string' ? spec.match
+  : (Object.entries(spec.match).find(([k]) => k !== 'default' && opts[k]) || [null, spec.match.default])[1];
+for (const p of paths.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) for (const [id, spec] of Object.entries(cfg.files)) {
+  if (!new RegExp(matchOf(spec)).test(path.basename(p))) continue;
+  const blob = Object.assign(await fs.openAsBlob(p), { name: path.basename(p), path: p });
+  if (spec.multi) files.set(id, [...(files.get(id) || []), blob]); else files.set(id, blob);
 }
 const sha = (p) => new Promise((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(p).on('data', (d) => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', rej); });
-const need = new Set(flow.files || []); flow.steps.forEach((s) => s.file && (!s.if || opts[s.if]) && need.add(s.file));
+const want = (c) => !c || (c.startsWith('!') ? !opts[c.slice(1)] : !!opts[c]);
+const need = new Set(flow.files || []); flow.steps.forEach((s) => s.file && want(s.if) && need.add(s.file));
 const sumsId = [...need].find((id) => cfg.files[id].checksums);
 const sums = sumsId && files.get(sumsId) ? new Map(fs.readFileSync(files.get(sumsId).path, 'utf8').split('\n').map((l) => l.trim().split(/\s+\*?/)).filter((x) => x.length >= 2).map(([h, n]) => [path.basename(n), h])) : null;
 for (const id of need) {
-  const f = files.get(id); const spec = cfg.files[id];
-  if (!f) { log(`missing file for ${id} (${spec.label})`, 'bad'); process.exit(1); }
+  const entry = files.get(id); const spec = cfg.files[id];
+  if (!entry) { log(`missing file for ${id} (${spec.label})`, 'bad'); process.exit(1); }
   if (spec.checksums) continue;
-  const want = spec.sha256 || sums?.get(f.name);
-  const got = await sha(f.path);
-  if (got !== want) { log(`${f.name}: SHA-256 mismatch`, 'bad'); process.exit(1); }
-  log(`${f.name}: SHA-256 OK`);
+  for (const f of Array.isArray(entry) ? entry : [entry]) {
+    const hash = spec.sha256 || sums?.get(f.name);
+    const got = await sha(f.path);
+    if (got !== hash) { log(`${f.name}: SHA-256 mismatch`, 'bad'); process.exit(1); }
+    log(`${f.name}: SHA-256 OK`);
+  }
 }
 
 const fb = new FastbootDevice();
@@ -53,13 +80,21 @@ await fb.connect();
 log(`connected: product=${await fb.getVariable('product')} current-slot=${await fb.getVariable('current-slot')} unlocked=${await fb.getVariable('unlocked')} max-download-size=${await fb.getVariable('max-download-size')}`);
 
 const ro = plan ? new Proxy(fb, { get(t, k) {
-  if (['flashBlob', 'runCommand', 'reboot'].includes(k)) return async (...a) => { log(`   (plan) ${k}(${a.filter((x) => typeof x === 'string').join(', ')})`); return { text: '' }; };
+  // read-only queries (checkCommand) run for real in a dry run
+  if (k === 'runCommand') return async (cmd) => (/^(oem device-info|flashing get_unlock_ability)$/.test(cmd) ? t.runCommand(cmd) : (log(`   (plan) runCommand(${cmd})`), { text: '' }));
+  if (['flashBlob', 'reboot'].includes(k)) return async (...a) => { log(`   (plan) ${k}(${a.filter((x) => typeof x === 'string').join(', ')})`); return { text: '' }; };
   const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
 } }) : fb;
 let last = -1;
 const result = await runFlow({ fb: ro, cfg, flow, files, opts, log,
   progress: (label, frac) => { if (frac === null) { last = -1; return; } const p = Math.floor(frac * 10); if (p !== last) { last = p; log(`   ${label} ${p * 10} %`); } },
   ask: async (text, button) => log(`${button ? `[${button}] ` : ''}${text}`),
-  clearAsk: () => {}, reconnect: async () => { if (!fb.isConnected) await fb.connect(); } });
+  clearAsk: () => {}, reconnect: async () => {
+    // wait (up to 15 min) for the device to come back in fastboot, e.g. after an unlock that rebooted it
+    for (let i = 0; i < 450; i++) {
+      try { if (!fb.isConnected) await fb.connect(); await fb.getVariable('product'); return; } catch { await new Promise((r) => setTimeout(r, 2000)); }
+    }
+    throw new Error('device did not come back in fastboot');
+  } });
 log(`result: ${result}`);
 process.exit(0);
