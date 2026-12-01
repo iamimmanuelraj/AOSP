@@ -1,0 +1,11 @@
+# Download proxy for the web installer (aosp.immanuelraj.dev/install/web/).
+# Browsers cannot read GitHub release assets from another site (no CORS headers on
+# github.com / release-assets.githubusercontent.com). This Worker streams the release
+# assets of iamimmanuelraj/AOSP only, with CORS for the site. Nothing is stored.
+# Deploy: npx wrangler@4.20.0 deploy   (Workers Free: 100k requests/day per account)
+name = "aosp-dl"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+account_id = "14305f23374d1e7acf99a9043bd254f3"  # "Personal": owns the immanuelraj.dev zone
+workers_dev = false
+routes = [{ pattern = "dl.immanuelraj.dev", custom_domain = true }]
