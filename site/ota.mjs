@@ -1,4 +1,5 @@
-// OTA feed for the LineageOS Updater (v2 JSON, one static file per device / ROM / release type / variant).
+// OTA feed for the LineageOS Updater (one static file per device / ROM / release type / variant): v2 JSON, or
+// the v1 format ({"response": [...]}) for LineageOS 18 and older, whose Updater only parses v1.
 //
 // Record a signed OTA zip in its release page (the Markdown stays the source of truth):
 //   node site/ota.mjs add DEVICES/<brand>/<codename>/ROMS/<OS>/<ver>/<date>/README.md <vanilla|gapps> <ota.zip> [--url <download url>]
@@ -7,6 +8,7 @@
 //   ota/<codename>/<os>-<major>/<type>-<variant>.json   (newest release with `ota_enabled: true`; [] otherwise)
 // The device tree points the Updater there:
 //   lineage.updater.uri=https://<site>/ota/{device}/lineageos-24/{type}-<variant>.json
+//   (LineageOS 18.1: .../ota/{device}/lineageos-18/{type}-<variant>.json, served as v1)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -18,6 +20,13 @@ const REPO = 'https://github.com/iamimmanuelraj/AOSP';
 
 // Feed folder of a release: lineageos-24, lineageos-23.2 -> lineageos-23 ...
 export const feedSlug = (os, version) => `${os.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${String(version).split('.')[0]}`;
+
+// LineageOS 18.1's Updater reads only the v1 API format (lineage-18.1 Updater, misc/Utils.parseJson):
+// {"response": [{datetime, filename, id, romtype, size, url, version}]}
+export const isV1Feed = (slug) => { const m = slug.match(/^lineageos-(\d+)$/); return !!m && Number(m[1]) <= 18; };
+const toV1 = (e) => ({ datetime: e.datetime, filename: e.files[0].filename, id: e.files[0].sha256, romtype: e.type,
+  size: e.files[0].size, url: e.files[0].url, version: e.version });
+const feedJson = (slug, e) => JSON.stringify(isV1Feed(slug) ? { response: e ? [toV1(e)] : [] } : (e ? [e] : []), null, 1) + '\n';
 
 // Updater v2 entries for one release + variant, or null
 export function feedEntry(release, variant) {
@@ -53,7 +62,7 @@ export function writeFeeds(devices, outDir) {
           const e = releases.map((r) => feedEntry(r, v)).find((x) => x && x.type === type);
           const f = path.join(outDir, 'ota', d.codename, slug, `${type}-${v}.json`);
           fs.mkdirSync(path.dirname(f), { recursive: true });
-          fs.writeFileSync(f, JSON.stringify(e ? [e] : [], null, 1) + '\n'); // [] = "no update" (a 404 would show an error)
+          fs.writeFileSync(f, feedJson(slug, e)); // no entries = "no update" (a 404 would show an error)
           written.push(path.relative(outDir, f));
         }
       }
@@ -63,7 +72,7 @@ export function writeFeeds(devices, outDir) {
     for (const slug of d.data?.ota_feeds || []) for (const v of VARIANTS) {
       const f = path.join(outDir, 'ota', d.codename, slug, `unofficial-${v}.json`);
       if (fs.existsSync(f)) continue;
-      fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '[]\n'); written.push(path.relative(outDir, f));
+      fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, feedJson(slug, null)); written.push(path.relative(outDir, f));
     }
   }
   return written;
