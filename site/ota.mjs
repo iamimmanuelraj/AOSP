@@ -98,7 +98,9 @@ function add(readme, variant, zip, url) {
   const body = m ? src.slice(m[0].length) : src;
   const codename = readme.split(path.sep).join('/').match(/DEVICES\/[^/]+\/([^/]+)\//)[1];
   const md = readMetadata(zip);
-  if (md['ota-type'] !== 'AB') throw new Error(`not an A/B OTA (ota-type=${md['ota-type']})`);
+  // A/B OTAs everywhere; non-A/B (BLOCK) full OTAs only for the v1 feeds (LineageOS 18 and older, e.g. TBX304L)
+  const v1 = isV1Feed(feedSlug('LineageOS', (path.basename(zip).match(/^lineage-([\d.]+)-/) || [])[1] || '0'));
+  if (md['ota-type'] !== 'AB' && !(v1 && md['ota-type'] === 'BLOCK')) throw new Error(`not an A/B OTA (ota-type=${md['ota-type']})`);
   if (md['pre-build']) throw new Error('incremental OTA: only full OTAs go into the feed');
   if (md['pre-device'] && !md['pre-device'].split(',').includes(codename)) throw new Error(`zip is for ${md['pre-device']}, not ${codename}`);
   if (!md['post-timestamp'] || !md['post-sdk-level']) throw new Error('metadata has no post-timestamp / post-sdk-level');
