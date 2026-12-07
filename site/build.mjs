@@ -13,6 +13,7 @@ import { Marked } from 'marked';
 import yaml from 'js-yaml';
 import { page, esc } from './templates.mjs';
 import { writeFeeds } from './ota.mjs';
+import { shapesCss } from './shapes.mjs';
 import * as esbuild from 'esbuild';
 
 const SITE = path.dirname(fileURLToPath(import.meta.url));
@@ -189,6 +190,8 @@ const ctx = { BASE, REPO, SITE_URL, devices, allReleases, fmtDate, isoDate };
 
 // static assets of the site itself
 fs.cpSync(path.join(SITE, 'assets'), path.join(OUT, 'assets'), { recursive: true });
+// the Material 3 Expressive shape paths, generated once in shapes.mjs, go at the end of the stylesheet
+fs.appendFileSync(path.join(OUT, 'assets/site.css'), shapesCss());
 // images and other files that live next to the Markdown
 for (const a of assets) {
   const dest = path.join(OUT, rel(a).replace(/^DEVICES\//, 'devices/').toLowerCase());
