@@ -28,7 +28,7 @@ ota_enabled: true
 
 **UNOFFICIAL - user build, release-keys signed - Encrypted build (file-based encryption, AES-256-XTS) - Build date 15.12.2026**
 
-> First LineageOS 24 build for the Mi A2: Android 17, security update 1 December 2026.
+> **Android 17 with OTA updates and a smoother UI:** the first LineageOS 24 build for the Mi A2, with a new thermal system, charging, camera and audio fixes, and the 1 December 2026 security update.
 >
 > Needs an unlocked bootloader. Changelog: [CHANGELOG.md](../../CHANGELOG.md).
 >
