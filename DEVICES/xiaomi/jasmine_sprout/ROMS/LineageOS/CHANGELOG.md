@@ -4,7 +4,25 @@
 
 [Release](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-24.0-jasmine_sprout-20261215) - user build, release-keys signed, security patch 2026-12-01. **Clean flash required - all data will be lost** (format data), also when coming from LineageOS 23.2.
 
-- 🚧 Work in progress: the full list of changes is coming soon.
+- Android 17 (LineageOS 24); two variants: Vanilla and GApps (MindTheGapps built in; not Play Store certified)
+- Over-the-air updates through the built-in Updater: A/B, installs in the background and needs one restart; separate feeds for Vanilla and GApps
+- Smoother UI and faster app starts: Pixel power HAL (libperfmgr), stronger launch and touch boosts, SurfaceFlinger on the big cores, GPU-heavy effects (blur, rounded corners, edge stretch, wallpaper zoom) off by default
+- Storage and memory: mq-deadline for the eMMC, LZ4 app compression on /data, system apps precompiled again, more free RAM
+- New thermal system (Pixel thermal HAL): much less throttling on the charger, skin temperature held near 45 °C; thermal sensors read the right chips
+- Charging: "Not charging" lock-up fixed, stock cold/heat charging limits, steadier USB-PD charging, charger state shown correctly, restarts are full hardware resets again (charger readings and USB-C audio/OTG keep working)
+- Battery: deep Doze works, cycle count and battery health in Settings, stock power profile
+- Display: stock auto-brightness curve, darker minimum brightness, Natural colours by default, hung panel recovers by itself
+- Audio: stock Xiaomi calibration (Dirac) is back, recordings at stock levels again; safe-volume warning at step 20 for all headphones
+- Camera: Aperture replaces GCam Go; 20 MP front mode in good light, 5 MP from the front and Night lenses, India tuning on India units, brighter front flash, 30-minute camera crash fixed
+- Video: VP9 hardware decoding up to 4K30, YouTube 4K60 plays in 4K (not smooth)
+- Wi-Fi: fewer standby wake-ups, no automatic WPA3 upgrade of WPA2 networks, hotspot fixes (WPA3, Wi-Fi 5, "Extend compatibility")
+- USB: accessory deadlock fixed, faster MTP transfers, USB debugging exposes adb only
+- Fingerprint pocket mode; "Prevent accidental wake-up" on and double tap to wake off by default
+- Vendor components updated from the Zebra helios Android 14 firmware (also SDM660), including the Adreno driver and the GPS stack
+- Security: more than 330 kernel CVEs fixed, kernel CFI and GPU hardening on, safer database writes
+- 64-bit apps only
+
+Full release notes: see the [release page](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-24.0-jasmine_sprout-20261215).
 
 ## LineageOS 23.2 (Android 16) - 28.10.2026
 
