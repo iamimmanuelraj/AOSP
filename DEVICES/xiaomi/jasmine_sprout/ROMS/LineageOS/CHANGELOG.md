@@ -1,5 +1,11 @@
 # LineageOS changelog - Xiaomi Mi A2 (jasmine_sprout)
 
+## LineageOS 24 (Android 17) - 15.12.2026
+
+[Release](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-24.0-jasmine_sprout-20261215) - user build, release-keys signed, security patch 2026-12-01. **Clean flash required - all data will be lost** (format data), also when coming from LineageOS 23.2.
+
+- 🚧 Work in progress: the full list of changes is coming soon.
+
 ## LineageOS 23.2 (Android 16) - 28.10.2026
 
 [Release](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-23.2-jasmine_sprout-20261028) - user build, release-keys signed, security patch 2026-10-01. **Coming from 17.10.2026: no wipe needed** (same keys, install as an update). New install: clean flash (format data).
