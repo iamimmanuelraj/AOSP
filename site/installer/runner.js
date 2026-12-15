@@ -17,7 +17,12 @@ export async function runFlow(io) {
     // "when": {"var": "unlocked", "in": ["no"]} runs a step only if the bootloader variable matches right now
     // "whenRan": "<step id>" runs a step only if that earlier step ran (e.g. reconnect after an unlock that rebooted)
     if (s.whenRan && !ran.has(s.whenRan)) { log(`${tag} skipped`, 'dim'); continue; }
-    if (s.when) {
+    // "when": {"cmd": "oem device-info", "match": "critical unlocked: false"} runs a step only if a read-only
+    // bootloader command's output matches (for states no variable reports)
+    if (s.when?.cmd) {
+      const text = ((await fb.runCommand(s.when.cmd)).text || '').trim();
+      if (!new RegExp(s.when.match).test(text)) { log(`${tag} skipped (${s.when.cmd}: no match for ${s.when.match})`, 'dim'); continue; }
+    } else if (s.when) {
       const v = await fb.getVariable(s.when.var);
       if (!s.when.in.includes(v)) { log(`${tag} skipped (${s.when.var} = ${v})`, 'dim'); continue; }
     }

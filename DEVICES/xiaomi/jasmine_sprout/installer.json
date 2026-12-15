@@ -2,7 +2,7 @@
  "$schema": "../../../site/installer/device.schema.json",
  "name": "Xiaomi Mi A2",
  "codename": "jasmine_sprout",
- "notes": "Steps follow LOS24-jasmine flash-fastboot.sh (bootloader-only install of retrofit super images) and Xiaomi's V11.0.28 flash_all.sh.",
+ "notes": "Steps follow LOS24-jasmine flash-fastboot.sh (bootloader-only install of the retrofit super images) and Xiaomi's V11.0.28 flash_all.sh. Tested with test-flow.mjs on a Mi A2 (12-15-2026). The bootloader reports the critical unlock only in `oem device-info` (no getvar). LineageOS goes to both slots and the stock firmware too (by default), because OTA updates boot the other slot: this replaces the manual guide's copy-partitions zip.",
  "match": {
   "product": [
    "jasmine"
@@ -22,22 +22,35 @@
  "files": {
   "boot": {
    "label": "boot.img",
-   "match": "(^|-)boot\\.img$",
+   "match": {
+    "gapps": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-gapps-boot\\.img$",
+    "default": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-boot\\.img$"
+   },
    "from": "release"
   },
   "vbmeta": {
    "label": "vbmeta.img",
-   "match": "(^|-)vbmeta\\.img$",
+   "match": {
+    "gapps": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-gapps-vbmeta\\.img$",
+    "default": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-vbmeta\\.img$"
+   },
    "from": "release"
   },
   "super_system": {
-   "label": "super_system.img",
-   "match": "super_system\\.img$",
+   "label": "super_system image (sparse parts)",
+   "match": {
+    "gapps": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-gapps-super_system\\.\\d+\\.img$",
+    "default": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-super_system\\.\\d+\\.img$"
+   },
+   "multi": true,
    "from": "release"
   },
   "super_vendor": {
    "label": "super_vendor.img",
-   "match": "super_vendor\\.img$",
+   "match": {
+    "gapps": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-gapps-super_vendor\\.img$",
+    "default": "^lineage-[0-9.]+-\\d{8}-UNOFFICIAL-jasmine_sprout-super_vendor\\.img$"
+   },
    "from": "release"
   },
   "sums": {
@@ -197,17 +210,19 @@
  "sources": {
   "release": {
    "title": "LineageOS release files",
-   "help": "Download boot.img, vbmeta.img, super_system.img, super_vendor.img and SHA256SUMS from the release page, then select them all here. Every file is checked against SHA256SUMS before anything is flashed."
+   "download": "https://dl.immanuelraj.dev/{tag}/{name}",
+   "autoHelp": "The page downloads the boot, vbmeta and super images of the latest release into this browser (about 2 GB for Vanilla, 2.5 GB for GApps), checks each against the release's SHA256SUMS, and keeps them for the next run.",
+   "help": "From the release page, download the boot, vbmeta, super_system (all parts) and super_vendor images of your variant (file names with -gapps- for GApps) plus SHA256SUMS, then select them all here. Every file is checked against SHA256SUMS before anything is flashed."
   },
   "stock": {
    "title": "Stock firmware V11.0.28.0.QDIMIXM (Android 10)",
-   "help": "Download jasmine_global_images_V11.0.28.0.QDIMIXM_10.0 (fastboot ROM .tgz) from Xiaomi, extract it (7-Zip on Windows, tar on Linux/macOS) and select its images folder. Only this exact version is accepted: older firmware can trigger anti-rollback and brick the phone."
+   "help": "Download jasmine_global_images_V11.0.28.0.QDIMIXM_20210702.0000.00_10.0_d88fa668a6.tgz (1.7 GB, Xiaomi's fastboot ROM, for example from https://cdnorg.d.miui.com/V11.0.28.0.QDIMIXM/jasmine_global_images_V11.0.28.0.QDIMIXM_20210702.0000.00_10.0_d88fa668a6.tgz), extract it (7-Zip on Windows, tar on Linux/macOS) and select its images folder. Only this exact version is accepted: older firmware can trigger anti-rollback and brick the phone. The checked files are kept in this browser, so you select them once."
   }
  },
  "flows": {
   "unlock": {
    "title": "Unlock the bootloader",
-   "summary": "From stock: allow flashing. Erases everything on the phone.",
+   "summary": "From stock: allow flashing, including the critical partitions. Erases everything on the phone.",
    "before": [
     "Back up everything: unlocking erases the phone.",
     "In Android: Settings > About phone > tap Build number 7 times, then Settings > System > Developer options > turn on OEM unlocking.",
@@ -224,32 +239,33 @@
      "fail": "This is not a Mi A2."
     },
     {
-     "do": "check",
-     "var": "unlocked",
-     "in": [
-      "no"
-     ],
-     "skipRestIfNot": true,
-     "note": "Already unlocked: nothing to do."
+     "do": "checkCommand",
+     "cmd": "flashing get_unlock_ability",
+     "expect": "get_unlock_ability: 1",
+     "when": {
+      "var": "unlocked",
+      "in": [
+       "no"
+      ]
+     },
+     "fail": "OEM unlocking is off. Boot Android, turn on Settings > System > Developer options > OEM unlocking, and start again."
     },
     {
      "do": "command",
      "cmd": "flashing unlock",
+     "when": {
+      "var": "unlocked",
+      "in": [
+       "no"
+      ]
+     },
+     "id": "unlock",
      "phone": "On the phone: press Volume Up to select UNLOCK, then Power to confirm. The phone erases itself."
     },
     {
      "do": "reconnect",
+     "whenRan": "unlock",
      "text": "If the phone left fastboot, hold Volume Down + Power until FASTBOOT appears again, then press Reconnect."
-    },
-    {
-     "do": "command",
-     "cmd": "flashing unlock_critical",
-     "phone": "On the phone: confirm once more with the volume keys and Power.",
-     "optional": true
-    },
-    {
-     "do": "reconnect",
-     "text": "Back in FASTBOOT? Press Reconnect."
     },
     {
      "do": "check",
@@ -260,33 +276,39 @@
      "fail": "Still locked. Boot Android, make sure OEM unlocking is on, and try again."
     },
     {
+     "do": "command",
+     "cmd": "flashing unlock_critical",
+     "when": {
+      "cmd": "oem device-info",
+      "match": "Device critical unlocked: false"
+     },
+     "id": "critical",
+     "phone": "On the phone: confirm the critical unlock with Volume Up, then Power. The phone erases itself again."
+    },
+    {
+     "do": "reconnect",
+     "whenRan": "critical",
+     "text": "If the phone left fastboot, hold Volume Down + Power until FASTBOOT appears again, then press Reconnect."
+    },
+    {
+     "do": "checkCommand",
+     "cmd": "oem device-info",
+     "expect": "Device critical unlocked: true",
+     "fail": "The critical partitions are still locked. Run Unlock again and confirm on the phone."
+    },
+    {
      "do": "done",
-     "text": "Unlocked. You can install LineageOS now."
+     "text": "Unlocked, including the critical partitions. You can install LineageOS now."
     }
-   ],
-   "enabled": false,
-   "disabledText": "Being tested on a real Mi A2. This flow opens once it has passed end to end; until then use the command-line steps on the release page."
+   ]
   },
   "install": {
    "title": "Install LineageOS",
-   "summary": "Flash a LineageOS release from the bootloader. Needs an unlocked bootloader.",
+   "summary": "Flash the latest LineageOS release from the bootloader, coming from stock or another ROM. Needs an unlocked bootloader.",
    "before": [
-    "Unlock the bootloader first (the Unlock tab).",
-    "Charge the phone to at least 50 %.",
-    "Boot to FASTBOOT (Volume Down + Power) and connect it."
+    "Coming from stock: run Unlock first. Stock should be the latest Android 10 (V11.0.28), the version the ROM is made for.",
+    "Turn the phone off, then hold Volume Down + Power until FASTBOOT appears, and connect it to this computer."
    ],
-   "options": {
-    "wipe": {
-     "label": "Clean install: erase all data",
-     "default": true,
-     "help": "Needed for a first install or when the release page says clean flash. Turn off only to update a build signed with the same keys."
-    },
-    "firmware": {
-     "label": "Also flash the stock V11.0.28 firmware to both slots",
-     "default": false,
-     "help": "Recommended once per phone, so both slots have the same firmware. Needs the stock firmware folder and a critical unlock."
-    }
-   },
    "files": [
     "boot",
     "vbmeta",
@@ -294,6 +316,23 @@
     "super_vendor",
     "sums"
    ],
+   "options": {
+    "gapps": {
+     "label": "GApps",
+     "default": true,
+     "help": "LineageOS with Google apps (MindTheGapps built in; not Play Store certified). Off: Vanilla, no Google apps. Updates stay on the variant you pick."
+    },
+    "wipe": {
+     "label": "Clean install: erase all data",
+     "default": true,
+     "help": "Needed coming from stock, another ROM or an older LineageOS version (the release page says clean flash). Turn off only to reinstall a LineageOS 24 build of the same variant."
+    },
+    "firmware": {
+     "label": "Also flash the stock V11.0.28 firmware to both slots",
+     "default": true,
+     "help": "Recommended for the first install: updates install into the other slot, and after stock updates that slot often has older firmware. Needs the stock firmware folder (selected once) and the critical unlock from the Unlock tab."
+    }
+   },
    "steps": [
     {
      "do": "check",
@@ -310,6 +349,13 @@
       "yes"
      ],
      "fail": "The bootloader is locked. Use the Unlock tab first."
+    },
+    {
+     "do": "checkCommand",
+     "cmd": "oem device-info",
+     "expect": "Device critical unlocked: true",
+     "if": "firmware",
+     "fail": "The critical partitions are locked. Run the Unlock tab first, or turn off the firmware option."
     },
     {
      "do": "slot",
@@ -424,25 +470,26 @@
     {
      "do": "flash",
      "part": "system",
-     "slot": "T",
-     "file": "super_system"
+     "slot": "both",
+     "file": "super_system",
+     "note": "retrofit super: all logical partitions live in the system block device of each slot"
     },
     {
      "do": "flash",
      "part": "vendor",
-     "slot": "T",
+     "slot": "both",
      "file": "super_vendor"
     },
     {
      "do": "flash",
      "part": "boot",
-     "slot": "T",
+     "slot": "both",
      "file": "boot"
     },
     {
      "do": "flash",
      "part": "vbmeta",
-     "slot": "T",
+     "slot": "both",
      "file": "vbmeta"
     },
     {
@@ -472,19 +519,16 @@
     },
     {
      "do": "done",
-     "text": "Done. The first boot takes a few minutes."
+     "text": "Done. The phone starts LineageOS; the first start takes a few minutes. Later updates arrive through Settings > System > Updater."
     }
-   ],
-   "enabled": false,
-   "disabledText": "Being tested on a real Mi A2. This flow opens once it has passed end to end; until then use the command-line steps on the release page."
+   ]
   },
   "stock": {
    "title": "Back to stock",
-   "summary": "Restore Xiaomi's Android 10 (V11.0.28) exactly like flash_all.sh. Erases everything.",
+   "summary": "Restore Xiaomi's Android 10 (V11.0.28) exactly like flash_all.sh, to both slots. Erases everything.",
    "before": [
-    "This replaces LineageOS with stock Android 10 and erases all data.",
-    "Needs an unlocked and critical-unlocked bootloader.",
-    "Boot to FASTBOOT (Volume Down + Power) and connect it."
+    "Back up everything: this erases the phone.",
+    "Turn the phone off, then hold Volume Down + Power until FASTBOOT appears, and connect it to this computer."
    ],
    "files": [
     "stock:bluetooth.img",
@@ -525,6 +569,12 @@
       "yes"
      ],
      "fail": "The bootloader is locked. Unlock it first."
+    },
+    {
+     "do": "checkCommand",
+     "cmd": "oem device-info",
+     "expect": "Device critical unlocked: true",
+     "fail": "The critical partitions are locked. Run the Unlock tab first (it does the critical unlock)."
     },
     {
      "do": "flash",
@@ -665,7 +715,7 @@
     },
     {
      "do": "done",
-     "text": "Stock Android 10 is installed. Let it boot and finish setup before you think about locking."
+     "text": "Stock Android 10 is installed. Let it start and finish setup. To lock the bootloader afterwards, use the Lock tab."
     }
    ],
    "enabled": false,

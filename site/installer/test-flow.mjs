@@ -36,6 +36,16 @@ globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then((r
   }
 }
 const webusb = new WebUSB({ allowAllDevices: true });
+// node-usb's WebUSB sends SET_CONFIGURATION even when that configuration is already active; browsers skip it
+// (WebUSB spec). The Mi A2 bootloader stops answering after a repeated SET_CONFIGURATION, so do what browsers do.
+{
+  const requestDevice = webusb.requestDevice.bind(webusb);
+  webusb.requestDevice = async (o) => {
+    const d = await requestDevice(o); const sel = d.selectConfiguration.bind(d);
+    d.selectConfiguration = (v) => (d.configuration?.configurationValue === v ? Promise.resolve() : sel(v));
+    return d;
+  };
+}
 // the stock filter reads every USB device and throws on the first one this user may not open (webcam, Bluetooth):
 // treat those as "no match" instead
 const filterDevice = webusb.filterDevice.bind(webusb);
