@@ -44,6 +44,17 @@
 
 Verify your downloads (all files in one folder): `sha256sum -c SHA256SUMS`
 
+## Release notes
+
+Changes since 17.10.2026. The same notes are on the [release page](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-23.2-jasmine_sprout-20261028).
+
+- Bluetooth works again (crashed at every start on 17.10.2026)
+- GApps zip installs again (stopped with error 28 on 17.10.2026)
+- Synced with the latest LineageOS 23.2 source - Settings > About phone > Android version now shows security update **1 October 2026** (17.10.2026 showed 1 September 2026)
+- Everything from 17.10.2026 is unchanged: same device tree, vendor and kernel
+
+**Works:** display, Wi-Fi, Bluetooth, mobile network (calls/SMS/data/VoLTE/VoWiFi), cameras (rear dual + front), audio, mics, fingerprint, GPS, sensors, USB (MTP/tethering/adb), DT2W, battery/notification LED, charging control, encryption.
+
 ## Updating from 17.10.2026
 
 Same signing keys, so this installs over 17.10.2026 without losing data. Stay on the same variant (Vanilla or GApps).

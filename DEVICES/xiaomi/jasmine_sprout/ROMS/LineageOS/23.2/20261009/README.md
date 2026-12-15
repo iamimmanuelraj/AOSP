@@ -36,6 +36,12 @@
 
 Verify your downloads (all files in one folder): `sha256sum -c SHA256SUMS`
 
+## Release notes
+
+First LineageOS 23.2 test build for the Mi A2. The same notes are on the [release page](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-23.2-jasmine_sprout-20261009).
+
+**Working:** boots on the 4.19 kernel, display, touch (also after screen off/on), USB, Wi-Fi hardware, adb (authorized).
+
 ## Flashing instructions
 
 Mi A2 uses **retrofit dynamic partitions**, so the install follows the same procedure as the [PixelExperience Mi A2 install guide](https://wiki.pixelexperience.org/devices/jasmine_sprout/install/), with the files above.

@@ -44,6 +44,25 @@
 
 Verify your downloads (all files in one folder): `sha256sum -c SHA256SUMS`
 
+## Release notes
+
+Changes since 09.10.2026. The same notes are on the [release page](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-23.2-jasmine_sprout-20261017).
+
+- LineageOS SDM660 4.19 kernel
+- Mobile network works: calls, SMS, mobile data, VoLTE, Wi-Fi calling
+- Fingerprint (Goodix), double tap to wake
+- Battery: correct battery profile, temperature, charging and design capacity; RRADC/fuel-gauge fixes
+- USB: file transfer (MTP), USB tethering, adb (QTI USB gadget HAL)
+- Audio: real-time priority for the audio HAL, dual-mic noise suppression (Fluence) for recording, voice notes, VoIP and calls
+- Video: HEVC 10-bit / HDR10 playback fix
+- Thermal HAL (temperatures and thermal status for apps), CPU boost cleanup
+- Swipe (gesture) typing in the built-in keyboard
+- Widevine DRM enabled (Level 3)
+- Release-key signed user build, SELinux enforcing, many log/SELinux cleanups
+- **18.10.2026 update:** battery LED (charging indicator, Settings > Battery > Battery light) and notification LED work; **charging control** (charge limit, scheduled charging, bypass charging) in Settings > Battery
+
+**Works:** display, Wi-Fi, Bluetooth, mobile network (calls/SMS/data/VoLTE/VoWiFi), cameras (rear dual + front), audio, mics, fingerprint, GPS, sensors, USB (MTP/tethering/adb), DT2W, battery/notification LED, charging control, encryption.
+
 ## Flashing instructions
 
 Mi A2 uses **retrofit dynamic partitions**, so the install follows the same procedure as the [PixelExperience Mi A2 install guide](https://wiki.pixelexperience.org/devices/jasmine_sprout/install/), with the files above.
