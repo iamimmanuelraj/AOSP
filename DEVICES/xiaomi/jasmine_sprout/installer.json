@@ -220,17 +220,29 @@
   }
  },
  "flows": {
-  "unlock": {
-   "title": "Unlock the bootloader",
-   "summary": "From stock: allow flashing, including the critical partitions. Erases everything on the phone.",
+  "install": {
+   "title": "Install LineageOS",
+   "summary": "From any state: unlocks the bootloader (normal and critical), updates both slots to the latest stock firmware (V11.0.28), installs the latest LineageOS release and erases all data.",
    "before": [
-    "Back up everything: unlocking erases the phone.",
-    "Connect the phone to Wi-Fi once: stock keeps OEM unlocking greyed out until the phone has been online.",
-    "Turn on USB debugging: Settings > About phone > tap Build number 7 times, then Settings > System > Developer options > USB debugging.",
-    "Connect the phone while Android is running and tap Allow on the \"Allow USB debugging?\" prompt. This page turns on OEM unlocking and restarts the phone into fastboot by itself.",
-    "Already in FASTBOOT with OEM unlocking on? Connecting in fastboot works too."
+    "Back up everything: this erases the phone.",
+    "Coming from stock: connect it to Wi-Fi once (stock keeps OEM unlocking greyed out until the phone has been online), finish the setup screen (adb does not answer until setup is done), then turn on USB debugging: Settings > About phone > tap Build number 7 times, then Settings > System > Developer options > USB debugging.",
+    "Connect the phone while Android runs and tap Allow on \"Allow USB debugging?\". The page turns on OEM unlocking, restarts the phone into fastboot and unlocks it; confirm each unlock on the phone with the volume keys and Power.",
+    "Phone does not start, or no USB debugging? Connect it in FASTBOOT (turn it off, then hold Volume Down + Power): that works when it is unlocked already."
    ],
-   "files": [],
+   "files": [
+    "boot",
+    "vbmeta",
+    "super_system",
+    "super_vendor",
+    "sums"
+   ],
+   "options": {
+    "gapps": {
+     "label": "GApps",
+     "default": true,
+     "help": "LineageOS with Google apps (MindTheGapps built in; not Play Store certified). Off: Vanilla, no Google apps. Updates stay on the variant you pick."
+    }
+   },
    "steps": [
     {
      "do": "adbCheck",
@@ -244,16 +256,10 @@
     {
      "do": "adbOemUnlock",
      "stage": "android",
-     "when": {
-      "prop": "ro.boot.verifiedbootstate",
-      "in": [
-       "green",
-       "yellow"
-      ]
-     },
      "labels": [
       "^OEM unlocking$"
-     ]
+     ],
+     "note": "always turn it on (waits for Wi-Fi when greyed out): the unlock commands always run and need it. Skipped where the ROM has no such switch."
     },
     {
      "do": "adbReboot",
@@ -270,28 +276,12 @@
      "fail": "This is not a Mi A2."
     },
     {
-     "do": "checkCommand",
-     "cmd": "flashing get_unlock_ability",
-     "expect": "get_unlock_ability: 1",
-     "when": {
-      "var": "unlocked",
-      "in": [
-       "no"
-      ]
-     },
-     "fail": "OEM unlocking is off. Start again with the phone in Android and USB debugging on: this page turns it on."
-    },
-    {
      "do": "command",
      "cmd": "flashing unlock",
-     "when": {
-      "var": "unlocked",
-      "in": [
-       "no"
-      ]
-     },
      "id": "unlock",
-     "phone": "On the phone: press Volume Up to select UNLOCK, then Power to confirm. The phone erases itself."
+     "phone": "On the phone: press Volume Up to select UNLOCK, then Power to confirm. The phone erases itself.",
+     "okIf": "already\\s*:?\\s*unlocked",
+     "fail": "The bootloader refused to unlock: OEM unlocking is off. Start again with stock Android running and USB debugging on (the page turns OEM unlocking on), or turn it on yourself in Settings > System > Developer options."
     },
     {
      "do": "check",
@@ -315,12 +305,10 @@
     {
      "do": "command",
      "cmd": "flashing unlock_critical",
-     "when": {
-      "cmd": "oem device-info",
-      "match": "Device critical unlocked: false"
-     },
      "id": "critical",
-     "phone": "On the phone: confirm the critical unlock with Volume Up, then Power. The phone erases itself again."
+     "phone": "On the phone: confirm the critical unlock with Volume Up, then Power. The phone erases itself again.",
+     "okIf": "already\\s*:?\\s*unlocked",
+     "fail": "The bootloader refused to unlock: OEM unlocking is off. Start again with stock Android running and USB debugging on (the page turns OEM unlocking on), or turn it on yourself in Settings > System > Developer options. If this phone is unlocked but the critical partitions are locked, Android cannot turn OEM unlocking on while unlocked: lock the bootloader once (fastboot flashing lock), let stock start, then run this again."
     },
     {
      "do": "checkCommand",
@@ -329,89 +317,13 @@
      "wait": 900,
      "whenRan": "critical",
      "text": "Confirm the critical unlock on the phone. It erases itself and may restart. If it starts Android instead, turn it off and hold Volume Down + Power until FASTBOOT appears. This page continues by itself.",
-     "fail": "The critical partitions are still locked after 15 minutes. Run Unlock again and confirm on the phone."
+     "fail": "The critical partitions are still locked after 15 minutes. Was it confirmed on the phone?"
     },
     {
      "do": "checkCommand",
      "cmd": "oem device-info",
      "expect": "Device critical unlocked: true",
-     "fail": "The critical partitions are still locked. Run Unlock again and confirm on the phone."
-    },
-    {
-     "do": "done",
-     "text": "Unlocked, including the critical partitions. You can install LineageOS now (the phone can stay in fastboot)."
-    }
-   ]
-  },
-  "install": {
-   "title": "Install LineageOS",
-   "summary": "Flash the latest LineageOS release from the bootloader, coming from stock or another ROM. Needs an unlocked bootloader.",
-   "before": [
-    "Coming from stock: run Unlock first. Stock should be the latest Android 10 (V11.0.28), the version the ROM is made for.",
-    "Connect the phone in Android with USB debugging on (this page restarts it into fastboot), or in FASTBOOT (turn it off, then hold Volume Down + Power)."
-   ],
-   "files": [
-    "boot",
-    "vbmeta",
-    "super_system",
-    "super_vendor",
-    "sums"
-   ],
-   "options": {
-    "gapps": {
-     "label": "GApps",
-     "default": true,
-     "help": "LineageOS with Google apps (MindTheGapps built in; not Play Store certified). Off: Vanilla, no Google apps. Updates stay on the variant you pick."
-    },
-    "wipe": {
-     "label": "Clean install: erase all data",
-     "default": true,
-     "help": "Needed coming from stock, another ROM or an older LineageOS version (the release page says clean flash). Also clears Factory Reset Protection, so setup does not ask for the Google account that was on the phone before. Turn off only to reinstall a LineageOS 24 build of the same variant."
-    },
-    "firmware": {
-     "label": "Also flash the stock V11.0.28 firmware to both slots",
-     "default": true,
-     "help": "Recommended for the first install: updates install into the other slot, and after stock updates that slot often has older firmware. Needs the stock firmware folder (selected once) and the critical unlock from the Unlock tab."
-    }
-   },
-   "steps": [
-    {
-     "do": "adbCheck",
-     "stage": "android",
-     "prop": "ro.product.device",
-     "in": [
-      "jasmine_sprout"
-     ],
-     "fail": "This is not a Mi A2."
-    },
-    {
-     "do": "adbReboot",
-     "stage": "android",
-     "to": "bootloader",
-     "text": "The phone restarts into FASTBOOT. If the browser asks, select the phone again (it now shows as fastboot)."
-    },
-    {
-     "do": "check",
-     "var": "product",
-     "in": [
-      "jasmine"
-     ],
-     "fail": "This is not a Mi A2."
-    },
-    {
-     "do": "check",
-     "var": "unlocked",
-     "in": [
-      "yes"
-     ],
-     "fail": "The bootloader is locked. Use the Unlock tab first."
-    },
-    {
-     "do": "checkCommand",
-     "cmd": "oem device-info",
-     "expect": "Device critical unlocked: true",
-     "if": "firmware",
-     "fail": "The critical partitions are locked. Run the Unlock tab first, or turn off the firmware option."
+     "fail": "The critical partitions are still locked."
     },
     {
      "do": "slot",
@@ -422,106 +334,91 @@
      "do": "flash",
      "part": "bluetooth",
      "slot": "both",
-     "file": "stock:bluetooth.img",
-     "if": "firmware"
+     "file": "stock:bluetooth.img"
     },
     {
      "do": "flash",
      "part": "devcfg",
      "slot": "both",
-     "file": "stock:devcfg.img",
-     "if": "firmware"
+     "file": "stock:devcfg.img"
     },
     {
      "do": "flash",
      "part": "dsp",
      "slot": "both",
-     "file": "stock:dsp.img",
-     "if": "firmware"
+     "file": "stock:dsp.img"
     },
     {
      "do": "flash",
      "part": "modem",
      "slot": "both",
-     "file": "stock:modem.img",
-     "if": "firmware"
+     "file": "stock:modem.img"
     },
     {
      "do": "flash",
      "part": "xbl",
      "slot": "both",
-     "file": "stock:xbl.img",
-     "if": "firmware"
+     "file": "stock:xbl.img"
     },
     {
      "do": "flash",
      "part": "pmic",
      "slot": "both",
-     "file": "stock:pmic.img",
-     "if": "firmware"
+     "file": "stock:pmic.img"
     },
     {
      "do": "flash",
      "part": "rpm",
      "slot": "both",
-     "file": "stock:rpm.img",
-     "if": "firmware"
+     "file": "stock:rpm.img"
     },
     {
      "do": "flash",
      "part": "tz",
      "slot": "both",
-     "file": "stock:tz.img",
-     "if": "firmware"
+     "file": "stock:tz.img"
     },
     {
      "do": "flash",
      "part": "hyp",
      "slot": "both",
-     "file": "stock:hyp.img",
-     "if": "firmware"
+     "file": "stock:hyp.img"
     },
     {
      "do": "flash",
      "part": "keymaster",
      "slot": "both",
-     "file": "stock:keymaster.img",
-     "if": "firmware"
+     "file": "stock:keymaster.img"
     },
     {
      "do": "flash",
      "part": "cmnlib64",
      "slot": "both",
-     "file": "stock:cmnlib64.img",
-     "if": "firmware"
+     "file": "stock:cmnlib64.img"
     },
     {
      "do": "flash",
      "part": "cmnlib",
      "slot": "both",
-     "file": "stock:cmnlib.img",
-     "if": "firmware"
+     "file": "stock:cmnlib.img"
     },
     {
      "do": "flash",
      "part": "abl",
      "slot": "both",
-     "file": "stock:abl.elf",
-     "if": "firmware"
+     "file": "stock:abl.elf"
     },
     {
      "do": "flash",
      "part": "mdtp",
      "slot": "both",
-     "file": "stock:mdtp.img",
-     "if": "firmware"
+     "file": "stock:mdtp.img"
     },
     {
      "do": "flash",
      "part": "mdtpsecapp",
      "slot": "both",
-     "file": "stock:mdtpsecapp.img",
-     "if": "firmware"
+     "file": "stock:mdtpsecapp.img"
     },
     {
      "do": "flash",
@@ -551,19 +448,16 @@
     {
      "do": "erase",
      "part": "userdata",
-     "if": "wipe",
      "note": "erase, not format: a blank userdata gets a fresh metadata-encryption key on first boot"
     },
     {
      "do": "erase",
      "part": "logdump",
-     "if": "wipe",
      "note": "logdump holds /metadata on this phone"
     },
     {
      "do": "erase",
      "part": "frp",
-     "if": "wipe",
      "note": "clear Factory Reset Protection left by stock or an earlier ROM; otherwise setup demands the old Google account (and fails on records written by stock Android 10)"
     },
     {
@@ -586,11 +480,11 @@
    ]
   },
   "stock": {
-   "title": "Back to stock",
-   "summary": "Restore Xiaomi's Android 10 (V11.0.28) exactly like flash_all.sh, to both slots, and optionally lock like flash_all_lock.sh. Erases everything.",
+   "title": "Flash stock",
+   "summary": "From any OS: flashes Xiaomi's Android 10 (V11.0.28) to every partition of both slots like flash_all.sh, then locks the bootloader and the critical partitions, like from the factory. Erases everything.",
    "before": [
     "Back up everything: this erases the phone.",
-    "Connect the phone in Android with USB debugging on (this page restarts it into fastboot), or in FASTBOOT (turn it off, then hold Volume Down + Power)."
+    "Have Android running with USB debugging on, or the phone in FASTBOOT. A locked phone is unlocked first (the firmware partitions need it), then locked again at the end. Confirm each step on the phone with the volume keys and Power."
    ],
    "files": [
     "stock:bluetooth.img",
@@ -626,6 +520,14 @@
      "fail": "This is not a Mi A2."
     },
     {
+     "do": "adbOemUnlock",
+     "stage": "android",
+     "labels": [
+      "^OEM unlocking$"
+     ],
+     "note": "always turn it on (waits for Wi-Fi when greyed out): the unlock commands always run and need it. Skipped where the ROM has no such switch."
+    },
+    {
      "do": "adbReboot",
      "stage": "android",
      "to": "bootloader",
@@ -645,13 +547,30 @@
      "in": [
       "yes"
      ],
-     "fail": "The bootloader is locked. Unlock it first."
+     "fail": "The bootloader is locked, so nothing can be flashed. Use Install LineageOS once: it unlocks the phone."
+    },
+    {
+     "do": "command",
+     "cmd": "flashing unlock_critical",
+     "id": "critical",
+     "phone": "On the phone: confirm the critical unlock with Volume Up, then Power. The phone erases itself again.",
+     "fail": "The bootloader refused to unlock: OEM unlocking is off. Start again with stock Android running and USB debugging on (the page turns OEM unlocking on), or turn it on yourself in Settings > System > Developer options. If this phone is unlocked but the critical partitions are locked, Android cannot turn OEM unlocking on while unlocked: lock the bootloader once (fastboot flashing lock), let stock start, then run this again.",
+     "okIf": "already\\s*:?\\s*unlocked"
     },
     {
      "do": "checkCommand",
      "cmd": "oem device-info",
      "expect": "Device critical unlocked: true",
-     "fail": "The critical partitions are locked. Run the Unlock tab first (it does the critical unlock)."
+     "wait": 900,
+     "whenRan": "critical",
+     "text": "Confirm the critical unlock on the phone. It erases itself and may restart. If it starts Android instead, turn it off and hold Volume Down + Power until FASTBOOT appears. This page continues by itself.",
+     "fail": "The critical partitions are still locked after 15 minutes. Was it confirmed on the phone?"
+    },
+    {
+     "do": "checkCommand",
+     "cmd": "oem device-info",
+     "expect": "Device critical unlocked: true",
+     "fail": "The critical partitions are still locked."
     },
     {
      "do": "flash",
@@ -784,122 +703,17 @@
      "part": "ddr"
     },
     {
+     "do": "erase",
+     "part": "frp",
+     "note": "like a new phone: no Factory Reset Protection record, OEM unlocking off"
+    },
+    {
      "do": "setActive",
      "slot": "a"
     },
     {
      "do": "command",
      "cmd": "flashing lock_critical",
-     "if": "lock",
-     "when": {
-      "cmd": "oem device-info",
-      "match": "Device critical unlocked: true"
-     },
-     "id": "lockcrit",
-     "phone": "On the phone: confirm locking the critical partitions with the volume keys, then Power. The phone erases itself."
-    },
-    {
-     "do": "checkCommand",
-     "cmd": "oem device-info",
-     "expect": "Device critical unlocked: false",
-     "if": "lock",
-     "wait": 900,
-     "whenRan": "lockcrit",
-     "text": "Confirm on the phone. It erases itself and may restart. If it starts Android instead, turn it off and hold Volume Down + Power until FASTBOOT appears. This page continues by itself.",
-     "fail": "The critical partitions are still unlocked after 15 minutes. Was it confirmed on the phone?"
-    },
-    {
-     "do": "command",
-     "cmd": "flashing lock",
-     "if": "lock",
-     "when": {
-      "var": "unlocked",
-      "in": [
-       "yes"
-      ]
-     },
-     "phone": "On the phone: select LOCK with the volume keys, then press Power. The phone erases itself and starts stock Android, locked."
-    },
-    {
-     "do": "reboot",
-     "if": "!lock"
-    },
-    {
-     "do": "done",
-     "text": "Stock Android 10 is installed. Let it start and finish setup. To lock the bootloader afterwards, use the Lock tab.",
-     "if": "!lock"
-    },
-    {
-     "do": "done",
-     "if": "lock",
-     "text": "Stock Android 10 is installed and the bootloader is locked, including the critical partitions. The phone starts stock; set it up as new."
-    }
-   ],
-   "options": {
-    "lock": {
-     "label": "Lock the bootloader afterwards (like flash_all_lock.sh)",
-     "default": false,
-     "help": "Locks the bootloader and the critical partitions right after flashing, so the phone ends like from the factory. Each lock is confirmed on the phone and erases it. Leave off to keep the phone unlocked (flash_all.sh)."
-    }
-   }
-  },
-  "lock": {
-   "title": "Lock the bootloader",
-   "summary": "Only on unmodified stock firmware. Locks the bootloader and the critical partitions, like from the factory. Erases everything.",
-   "before": [
-    "Only after Back to stock has finished and stock Android has booted through setup.",
-    "Keep OEM unlocking turned on in Developer options until the locked phone has booted once.",
-    "Connect the phone in stock Android with USB debugging on: this page checks the stock version, then restarts it into fastboot."
-   ],
-   "files": [],
-   "steps": [
-    {
-     "do": "adbCheck",
-     "stage": "android",
-     "prop": "ro.product.device",
-     "in": [
-      "jasmine_sprout"
-     ],
-     "fail": "This is not a Mi A2."
-    },
-    {
-     "do": "adbCheck",
-     "stage": "android",
-     "prop": "ro.build.display.id",
-     "match": "V11\\.0\\.28\\.0\\.QDIMIXM$",
-     "fail": "The phone does not run stock V11.0.28. Run Back to stock first."
-    },
-    {
-     "do": "adbCheck",
-     "stage": "android",
-     "prop": "ro.build.tags",
-     "in": [
-      "release-keys"
-     ],
-     "fail": "This is not an official stock build. Run Back to stock first."
-    },
-    {
-     "do": "adbReboot",
-     "stage": "android",
-     "to": "bootloader",
-     "text": "The phone restarts into FASTBOOT. If the browser asks, select the phone again (it now shows as fastboot)."
-    },
-    {
-     "do": "check",
-     "var": "product",
-     "in": [
-      "jasmine"
-     ],
-     "fail": "This is not a Mi A2."
-    },
-    {
-     "do": "confirm",
-     "stage": "fastboot",
-     "text": "I flashed stock V11.0.28 with this tool and it booted to the setup screen."
-    },
-    {
-     "do": "command",
-     "cmd": "flashing lock_critical",
      "when": {
       "cmd": "oem device-info",
       "match": "Device critical unlocked: true"
@@ -925,11 +739,11 @@
        "yes"
       ]
      },
-     "phone": "On the phone: select LOCK with the volume keys, then press Power. The phone erases itself and starts stock Android, locked."
+     "phone": "On the phone: select LOCK with the volume keys, then press Power. The phone erases itself and starts stock Android."
     },
     {
      "do": "done",
-     "text": "Locked, including the critical partitions, like a phone from the factory. If it does not boot, unlock again from FASTBOOT and flash stock once more."
+     "text": "Stock Android 10 (V11.0.28) is on both slots and the bootloader is locked, including the critical partitions: like a phone from the factory. Set it up as new."
     }
    ]
   }

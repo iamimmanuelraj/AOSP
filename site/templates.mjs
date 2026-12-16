@@ -428,7 +428,7 @@ ${hero(ctx, [['Home', ''], ['Install', 'install/']], `<h1>Install</h1><p class="
     return layout(ctx, { title: 'Web installer', route: 'install/web/', description: 'Unlock, install LineageOS or go back to stock from your browser over USB.', body: `
 ${hero(ctx, [['Home', ''], ['Install', 'install/'], ['Web installer', 'install/web/']], `
   <span class="badge">Beta</span>
-  <h1>Web installer</h1><p class="lead">Unlock the bootloader, install LineageOS or go back to stock, right from Chrome or Edge on a computer. No adb or fastboot install needed.</p>`)}
+  <h1>Web installer</h1><p class="lead">Install LineageOS or flash stock (and lock) from any state, right from Chrome or Edge on a computer. No adb or fastboot install needed.</p>`)}
 <section class="section tight"><div class="shell narrow">
   <details class="inst-card"><summary>What you need</summary>
     <ul>

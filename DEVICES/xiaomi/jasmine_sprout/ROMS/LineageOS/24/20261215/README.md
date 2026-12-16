@@ -292,7 +292,7 @@ This build checks for updates by itself. When a new build is out, Settings > Sys
 
 ## Flashing instructions (new install)
 
-**Easiest: the [web installer](https://aosp.immanuelraj.dev/install/web/).** In Chrome or Edge on a computer it unlocks the bootloader, installs this release (Vanilla or GApps) and can put the phone back on stock Android 10, all over USB from the bootloader, without adb or fastboot. The steps below do the same by hand.
+**Easiest: the [web installer](https://aosp.immanuelraj.dev/install/web/).** In Chrome or Edge on a computer, **Install LineageOS** unlocks the bootloader, updates the stock firmware and installs this release (Vanilla or GApps); **Flash stock** puts the phone back on stock Android 10 and locks it like from the factory. Everything runs over USB, without installing adb or fastboot. The steps below do the same by hand.
 
 Mi A2 uses **retrofit dynamic partitions**, so the install follows the same procedure as the [PixelExperience Mi A2 install guide](https://wiki.pixelexperience.org/devices/jasmine_sprout/install/), with the files above.
 

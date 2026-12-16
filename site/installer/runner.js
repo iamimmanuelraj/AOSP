@@ -110,7 +110,15 @@ export async function runFlow(io) {
         if (s.phone) io.ask(s.phone, null, 'phone');
         log(`${tag} ${s.cmd}`);
         try { const r = await fb.runCommand(s.cmd); if (r.text) log(r.text.trim()); }
-        catch (e) { if (s.optional) log(`${s.cmd}: ${e.message} (continuing)`, 'dim'); else throw e; }
+        catch (e) {
+          // "okIf": regex for a refusal that means the job is done already ("Device already : unlocked!"):
+          // fine, and steps waiting on this one ("whenRan") are skipped
+          const msg = `${e.bootloaderMessage || ''} ${e.message || ''}`;
+          if (s.okIf && new RegExp(s.okIf, 'i').test(msg)) { log(`${tag} ${s.cmd}: already done (${msg.trim()})`, 'dim'); if (s.id) ran.delete(s.id); }
+          else if (s.optional) log(`${s.cmd}: ${e.message} (continuing)`, 'dim');
+          else if (s.fail) throw new Error(`${s.fail} (bootloader: ${(e.bootloaderMessage || e.message || '').trim()})`);
+          else throw e;
+        }
         io.clearAsk();
         break;
       }
@@ -158,6 +166,8 @@ async function oemUnlock(io, s, tag) {
   const { adb, log } = io;
   const allowed = async () => (await adb.getProp('sys.oem_unlock_allowed')).trim() === '1';
   if (await allowed()) { log(`${tag} OEM unlocking is already on`, 'ok'); return; }
+  // "bestEffortIf": {prop, in}: one try, no waiting and no failure (e.g. the bootloader is unlocked already)
+  const bestEffort = s.bestEffortIf ? s.bestEffortIf.in.includes((await adb.getProp(s.bestEffortIf.prop)).trim()) : false;
   const labels = (s.labels || ['^OEM unlocking$']).map((r) => new RegExp(r, 'i'));
   const screen = async () => {
     await adb.shell(`input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --es :settings:fragment_args_key oem_unlock_enable >/dev/null 2>&1`);
@@ -167,20 +177,28 @@ async function oemUnlock(io, s, tag) {
       const title = nodes.find((n) => labels.some((rx) => rx.test(n.text)));
       if (title) {
         const sw = nodes.filter((n) => /Switch/.test(n.cls)).sort((a, b) => Math.abs(a.y - title.y) - Math.abs(b.y - title.y))[0];
-        if (sw && Math.abs(sw.y - title.y) < 200) return { sw, nodes };
+        // the line under the title says why a greyed-out switch is greyed out
+        const summary = nodes.slice(nodes.indexOf(title) + 1).find((n) => n.text && n.cls.includes('TextView'))?.text || '';
+        if (sw && Math.abs(sw.y - title.y) < 200) return { sw, nodes, summary };
       }
       if (!nodes.some((n) => n.pkg === 'com.android.settings')) return null; // screen locked or Settings not in front
       await adb.shell('input swipe 540 1600 540 700 300'); await sleep(700);
     }
-    return null;
+    return { absent: true }; // Developer options has no such switch (this ROM hides it)
   };
-  const deadline = Date.now() + (s.wait || 900) * 1000;
+  const deadline = bestEffort ? Date.now() + 1 : Date.now() + (s.wait || 900) * 1000;
   let asked = '';
   const ask = (t) => { if (asked !== t) { asked = t; io.ask(t, null, 'phone'); log(t, 'dim'); } };
-  while (Date.now() < deadline) {
+  for (let first = true; first || Date.now() < deadline; first = false) {
     if (await allowed()) break;
     const found = await screen().catch(() => null);
+    if (found?.absent) { log(`${tag} this Android has no OEM unlocking switch; continuing`, 'dim'); io.clearAsk(); return; }
+    if (bestEffort && (!found || !found.sw.enabled)) break;
     if (!found) { ask(s.manual || 'On the phone: unlock the screen, open Settings > System > Developer options and turn on OEM unlocking. This page continues by itself.'); await sleep(3000); continue; }
+    if (!found.sw.enabled && (s.alreadyUnlocked ? new RegExp(s.alreadyUnlocked, 'i') : /already unlocked/i).test(found.summary)) {
+      // the bootloader is unlocked: Android does not let anyone change the switch now; the bootloader decides
+      log(`${tag} OEM unlocking: "${found.summary}" (cannot be changed now; continuing)`, 'dim'); io.clearAsk(); return;
+    }
     if (!found.sw.enabled) { ask(s.offline || 'OEM unlocking is greyed out until the phone has been online once: connect it to Wi-Fi. This page continues by itself.'); await sleep(5000); continue; }
     if (!found.sw.checked) {
       log(`${tag} turning on OEM unlocking`);
@@ -192,7 +210,10 @@ async function oemUnlock(io, s, tag) {
     if (!(await allowed())) await sleep(2000);
   }
   io.clearAsk();
-  if (!(await allowed())) throw new Error(s.fail || 'OEM unlocking is still off.');
+  if (!(await allowed())) {
+    if (bestEffort) { log(`${tag} OEM unlocking stays off (only needed if the bootloader still has to unlock something)`, 'dim'); return; }
+    throw new Error(s.fail || 'OEM unlocking is still off.');
+  }
   log(`${tag} OEM unlocking is on`, 'ok');
   await adb.shell('input keyevent KEYCODE_HOME').catch(() => {});
 }
