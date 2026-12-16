@@ -1,8 +1,12 @@
-// Web installer: runs the flows in DEVICES/<brand>/<codename>/installer.json over WebUSB (fastboot).
+// Web installer: runs the flows in DEVICES/<brand>/<codename>/installer.json over WebUSB (fastboot, and adb for the
+// steps done while Android runs: checks, OEM unlocking, restart into fastboot).
 // Bundled by site/build.mjs (esbuild) into assets/installer.js. Device-agnostic: everything device-specific
 // (checks, partitions, slots, files, pinned hashes, texts) comes from the JSON.
 import { FastbootDevice, setDebugLevel, setDebugLogger } from '@lineageos-infra/android-fastboot';
 import { createSHA256 } from 'hash-wasm';
+import { Adb, AdbDaemonTransport } from '@yume-chan/adb';
+import { AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb';
+import AdbWebCredentialStore from '@yume-chan/adb-credential-web';
 import { runFlow } from './runner.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -21,7 +25,7 @@ const root = $('#installer');
 const BASE = root.dataset.base;
 const devices = JSON.parse($('#installer-devices').textContent); // [{codename, name, url}]
 
-const state = { cfg: null, flow: null, files: new Map(), verified: new Map(), opts: {}, fb: null, running: false, downloading: false };
+const state = { cfg: null, flow: null, files: new Map(), verified: new Map(), opts: {}, fb: null, adb: null, running: false, downloading: false };
 
 // ---------- log ----------
 const logBox = h('pre', { class: 'inst-log', role: 'log', 'aria-label': 'Installer log', tabindex: '0' });
@@ -74,7 +78,7 @@ function renderFlow() {
   queueMicrotask(() => { checkCache(neededFiles()); loadCachedStock(); });
   box.append(h('div', { class: 'inst-card' },
     h('h2', {}, 'Run'),
-    h('p', { class: 'muted' }, 'Connect the phone in FASTBOOT mode with a good USB cable, directly to the computer (no hub). Keep this tab open and the computer awake until it says done.'),
+    h('p', { class: 'muted' }, 'Connect the phone with a good USB cable, directly to the computer (no hub): in Android with USB debugging on (this page restarts it into fastboot when needed), or in FASTBOOT. Keep this tab open and the computer awake until it says done.'),
     h('div', { class: 'actions' },
       h('button', { class: 'btn btn-ghost', id: 'inst-connect', type: 'button', onclick: connect }, 'Connect phone'),
       h('button', { class: 'btn btn-accent', id: 'inst-start', type: 'button', onclick: run, disabled: true }, `Start: ${f.title}`)),
@@ -344,18 +348,73 @@ async function verify(ids) {
 }
 
 function filesReady() { return neededFiles().every((id) => state.verified.get(id) === true); }
-function updateStart() { const b = $('#inst-start'); if (b) b.disabled = state.running || state.downloading || !state.fb?.isConnected || !filesReady(); }
+function updateStart() { const b = $('#inst-start'); if (b) b.disabled = state.running || state.downloading || !(state.fb?.isConnected || state.adb) || !filesReady(); }
 
 // ---------- USB ----------
+const FASTBOOT_IF = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
+const ADB_IF = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x01 };
+const hasIf = (dev, f) => dev.configurations.some((c) => c.interfaces.some((i) => i.alternates.some((a) =>
+  a.interfaceClass === f.classCode && a.interfaceSubclass === f.subclassCode && a.interfaceProtocol === f.protocolCode)));
+const setConnected = (t) => { const b = $('#inst-connect'); if (b) b.textContent = t; };
+
+// one chooser for both: a phone in fastboot goes to the fastboot library, a phone in Android to adb
 async function connect() {
   try {
-    state.fb = state.fb || new FastbootDevice();
-    await state.fb.connect();
-    const product = await state.fb.getVariable('product');
-    log(`Connected: ${product || 'unknown'} (serial ${state.fb.device.serialNumber || '?'})`, 'ok');
-    $('#inst-connect').textContent = `Connected: ${product || 'device'}`;
-  } catch (e) { log(`Could not connect: ${e.message}`, 'bad'); }
+    const dev = await navigator.usb.requestDevice({ filters: [FASTBOOT_IF, ADB_IF] });
+    if (hasIf(dev, FASTBOOT_IF)) await useFastboot(dev); else await useAdb(dev);
+  } catch (e) { if (e.name !== 'NotFoundError') log(`Could not connect: ${e.message}`, 'bad'); }
   updateStart();
+}
+
+async function useFastboot(dev) {
+  state.fb = state.fb || new FastbootDevice();
+  // the library always opens its own chooser; hand it the device that was already picked
+  navigator.usb.requestDevice = async () => dev;
+  try { await state.fb.connect(); } finally { delete navigator.usb.requestDevice; }
+  const product = await state.fb.getVariable('product');
+  log(`Connected in fastboot: ${product || 'unknown'} (serial ${dev.serialNumber || '?'})`, 'ok');
+  setConnected(`Connected (fastboot): ${product || 'device'}`);
+}
+
+let adbCredentials = null;
+async function useAdb(dev) {
+  const d = (await AdbDaemonWebUsbDeviceManager.BROWSER.getDevices({ filters: [ADB_IF] })).find((x) => x.raw === dev || x.serial === dev.serialNumber);
+  if (!d) throw new Error('the phone has no adb interface (turn on USB debugging)');
+  let connection;
+  try { connection = await d.connect(); } catch (e) {
+    throw new Error(/busy|claim|access/i.test(e.message) ? 'another program is using the phone. Close Android Studio, or stop adb (adb kill-server), then connect again.' : e.message);
+  }
+  prompt('On the phone: tap Allow on "Allow USB debugging?" (tick "Always allow from this computer").', null, 'phone');
+  adbCredentials ||= new AdbWebCredentialStore('AOSP web installer');
+  const transport = await AdbDaemonTransport.authenticate({ serial: d.serial, connection, credentialStore: adbCredentials });
+  $('#inst-prompt').replaceChildren();
+  const a = new Adb(transport);
+  state.adb = { getProp: (k) => a.getProp(k), shell: (c) => a.subprocess.noneProtocol.spawnWaitText(c), reboot: (m) => a.power.reboot(m), close: () => a.close() };
+  const model = await a.getProp('ro.product.model'); const build = await a.getProp('ro.build.display.id');
+  log(`Connected in Android: ${model} (${build})`, 'ok');
+  setConnected(`Connected (Android): ${model}`);
+}
+
+// after an adb reboot to the bootloader: a fastboot device this site may already use is picked up by itself;
+// the first time, the browser needs one click to allow it
+async function pollFastboot() {
+  if (state.fb?.isConnected) return;
+  const dev = (await navigator.usb.getDevices()).find((d) => hasIf(d, FASTBOOT_IF));
+  if (dev) await useFastboot(dev).catch(() => {});
+}
+function toFastboot(text) {
+  try { state.adb?.close(); } catch {}
+  state.adb = null;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearInterval(timer); updateStart(); resolve(); } };
+    const timer = setInterval(async () => { await pollFastboot(); if (state.fb?.isConnected) finish(); }, 1500);
+    const ask = () => prompt(text, 'Select the phone (fastboot)', 'phone').then(async () => {
+      try { await useFastboot(await navigator.usb.requestDevice({ filters: [FASTBOOT_IF] })); finish(); }
+      catch (e) { if (!done) { if (e.name !== 'NotFoundError') log(e.message, 'bad'); ask(); } }
+    });
+    ask();
+  });
 }
 
 function prompt(text, button, cls = '') {
@@ -384,7 +443,8 @@ async function run() {
       progress: (label, frac) => progress(label, frac),
       ask: (text, button, cls) => prompt(text, button, cls),
       clearAsk: () => $('#inst-prompt').replaceChildren(),
-      reconnect: async () => { if (!state.fb.isConnected) await state.fb.connect(); } });
+      adb: state.adb, toFastboot, pollFastboot,
+      reconnect: async () => { if (!state.fb?.isConnected) await connect(); } });
   } catch (e) {
     log(`STOPPED: ${e.message}${e.bootloaderMessage ? ` (${e.bootloaderMessage})` : ''}`, 'bad');
     prompt(`Stopped: ${e.message}. Nothing after this step was done. Do not reboot into the system if a flash step failed: fix the problem and run again.`, null, 'bad');

@@ -8,6 +8,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebUSB } from 'usb';
 import { FastbootDevice, setDebugLevel, setDebugLogger } from '@lineageos-infra/android-fastboot';
+import { Adb, AdbDaemonTransport } from '@yume-chan/adb';
+import { AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb';
+import os from 'node:os';
 import { runFlow } from './runner.js';
 
 const args = process.argv.slice(2);
@@ -53,7 +56,8 @@ webusb.filterDevice = (device, filters) => { try { return filterDevice(device, f
 Object.defineProperty(globalThis.navigator, 'usb', { value: webusb, configurable: true });
 // android-fastboot re-validates every newly connected USB device; in Node (allowAllDevices) that includes the
 // tablet's Android/recovery personalities, which have no fastboot interface. A browser never sees those.
-process.on('uncaughtException', (e) => { if (e?.name === 'UsbError' || /_validateAndConnectDevice/.test(e?.stack || '')) console.log(`        (ignored non-fastboot USB device: ${e.message})`); else { console.error(e); process.exit(1); } });
+let adbGone = false; // after adb reboot the adb library's pending USB read fails; expected
+process.on('uncaughtException', (e) => { if ((adbGone && /transfer(In|Out) error/.test(e?.message)) || e?.name === 'UsbError' || /_validateAndConnectDevice/.test(e?.stack || '')) console.log(`        (ignored non-fastboot USB device: ${e.message})`); else { console.error(e); process.exit(1); } });
 const t0 = Date.now();
 const log = (m, cls = '') => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(7)}s ${cls === 'bad' ? '!! ' : ''}${m}`);
 setDebugLevel(0);
@@ -85,10 +89,44 @@ for (const id of need) {
 }
 
 const fb = new FastbootDevice();
-log('waiting for a fastboot device...');
+// start in fastboot if the phone is there, else in Android over adb (stop the host adb server first: adb kill-server)
+// same as filterDevice above: hide USB devices this user may not open, the adb library gives up on the first one
+const readable = (d) => { try { d.configurations; return true; } catch { return false; } };
+const adbUsb = Object.create(webusb);
+adbUsb.getDevices = async () => (await webusb.getDevices()).filter(readable);
+const adbManager = new AdbDaemonWebUsbDeviceManager(adbUsb);
+const hasFastboot = async () => (await webusb.getDevices()).some((d) => { try { return d.configurations?.some((c) => c.interfaces.some((i) => i.alternates.some((a) => a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === 3))); } catch { return false; } });
+let adb = null;
+log('waiting for the phone (fastboot or Android with USB debugging)...');
+for (;;) {
+  if (await hasFastboot()) break;
+  const [dev] = await adbManager.getDevices().catch(() => []);
+  if (dev) {
+    // the host's own adb key (~/.android/adbkey), so a phone that already trusts this computer needs no new prompt
+    const pem = fs.readFileSync(path.join(os.homedir(), '.android/adbkey'), 'utf8');
+    const key = { buffer: new Uint8Array(Buffer.from(pem.replace(/-----[^-]+-----|\s/g, ''), 'base64')), name: 'test-flow' };
+    const credentialStore = { generateKey: () => key, iterateKeys: () => [key] };
+    log('adb: connecting (tap Allow on the phone if it asks)');
+    const transport = await AdbDaemonTransport.authenticate({ serial: dev.serial, connection: await dev.connect(), credentialStore });
+    const a = new Adb(transport);
+    adb = { getProp: (k) => a.getProp(k), shell: (c) => a.subprocess.noneProtocol.spawnWaitText(c), reboot: (m) => { adbGone = true; return a.power.reboot(m); }, close: () => a.close() };
+    log(`connected in Android: ${await a.getProp('ro.product.model')} ${await a.getProp('ro.build.display.id')}`);
+    break;
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+}
+const attachFastboot = async () => { try { if (!fb.isConnected) await fb.connect(); await fb.getVariable('product'); return true; } catch { return false; } };
+if (!adb) {
 await fb.connect();
 log(`connected: product=${await fb.getVariable('product')} current-slot=${await fb.getVariable('current-slot')} unlocked=${await fb.getVariable('unlocked')} max-download-size=${await fb.getVariable('max-download-size')}`);
+}
 
+if (plan && adb) {
+  // dry run in Android: read-only shell, no taps and no reboot
+  const { shell } = adb;
+  adb.shell = async (c) => (/input (tap|swipe)/.test(c) ? (log(`   (plan) shell(${c})`), '') : shell(c));
+  adb.reboot = async (m) => log(`   (plan) adb reboot ${m}`);
+}
 const ro = plan ? new Proxy(fb, { get(t, k) {
   // read-only queries (checkCommand) run for real in a dry run
   if (k === 'runCommand') return async (cmd) => (/^(oem device-info|flashing get_unlock_ability)$/.test(cmd) ? t.runCommand(cmd) : (log(`   (plan) runCommand(${cmd})`), { text: '' }));
@@ -96,7 +134,9 @@ const ro = plan ? new Proxy(fb, { get(t, k) {
   const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
 } }) : fb;
 let last = -1;
-const result = await runFlow({ fb: ro, cfg, flow, files, opts, log,
+const result = await runFlow({ fb: ro, cfg, flow, files, opts, log, adb,
+  toFastboot: async (text) => { if (plan) { log('   (plan) stops here: the rest needs the phone in fastboot'); process.exit(0); } log(text || 'waiting for fastboot...'); for (let i = 0; i < 450; i++) { if (await attachFastboot()) return; await new Promise((r) => setTimeout(r, 2000)); } throw new Error('no fastboot within 15 min'); },
+  pollFastboot: attachFastboot,
   progress: (label, frac) => { if (frac === null) { last = -1; return; } const p = Math.floor(frac * 10); if (p !== last) { last = p; log(`   ${label} ${p * 10} %`); } },
   ask: async (text, button) => log(`${button ? `[${button}] ` : ''}${text}`),
   clearAsk: () => {}, reconnect: async () => {

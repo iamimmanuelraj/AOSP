@@ -1,7 +1,13 @@
 // Runs one flow of a device's installer.json against a connected FastbootDevice.
 // Shared by the web page (main.js) and the Node test harness (test-flow.mjs), so both run the same steps.
 // io: { fb, cfg, flow, files: Map(id -> Blob/File), opts, log(msg, cls), progress(label, frac|null),
-//       ask(text, buttonLabel|null, cls) -> Promise, clearAsk(), reconnect() -> Promise }
+//       ask(text, buttonLabel|null, cls) -> Promise, clearAsk(), reconnect() -> Promise,
+//       adb: null | { getProp(key), shell(cmd) -> text, reboot(mode) }   (set when the phone was connected in Android)
+//       toFastboot(text) -> Promise (after an adb reboot: wait until io.fb is connected in fastboot)
+//       pollFastboot() -> Promise (optional: one quick attempt to reattach a phone that came back in fastboot) }
+// Steps with "stage": "android" run only when the phone was connected in Android (adb), before everything else;
+// "stage": "fastboot" steps only when it was connected in fastboot. Every other step talks to the bootloader.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmtBytes = (n) => n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(2)} GB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${(n / 1024).toFixed(0)} KB`;
 
 export async function runFlow(io) {
@@ -10,7 +16,9 @@ export async function runFlow(io) {
   const slotName = (s) => (s in slots ? slots[s] : s);
   // "if": "opt" runs a step only when that option is on, "!opt" only when it is off
   const want = (cond) => !cond || (cond.startsWith('!') ? !opts[cond.slice(1)] : !!opts[cond]);
-  const steps = flow.steps.filter((s) => want(s.if));
+  const android = !!io.adb;
+  const steps = flow.steps.filter((s) => want(s.if) && (s.stage === 'android' ? android : s.stage === 'fastboot' ? !android : true));
+  if (android && !flow.steps.some((s) => s.stage === 'android')) throw new Error('Start this one with the phone in FASTBOOT (turn it off, then hold Volume Down + Power).');
   const ran = new Set();
   for (const [i, s] of steps.entries()) {
     const tag = `[${i + 1}/${steps.length}]`;
@@ -19,7 +27,10 @@ export async function runFlow(io) {
     if (s.whenRan && !ran.has(s.whenRan)) { log(`${tag} skipped`, 'dim'); continue; }
     // "when": {"cmd": "oem device-info", "match": "critical unlocked: false"} runs a step only if a read-only
     // bootloader command's output matches (for states no variable reports)
-    if (s.when?.cmd) {
+    if (s.when?.prop) {
+      const v = (await io.adb.getProp(s.when.prop)).trim();
+      if (!s.when.in.includes(v)) { log(`${tag} skipped (${s.when.prop} = ${v || '(empty)'})`, 'dim'); continue; }
+    } else if (s.when?.cmd) {
       const text = ((await fb.runCommand(s.when.cmd)).text || '').trim();
       if (!new RegExp(s.when.match).test(text)) { log(`${tag} skipped (${s.when.cmd}: no match for ${s.when.match})`, 'dim'); continue; }
     } else if (s.when) {
@@ -29,6 +40,19 @@ export async function runFlow(io) {
     if (s.id) ran.add(s.id);
     switch (s.do) {
       case 'check': {
+        // "wait": seconds: poll until the variable matches (the phone may restart and come back in fastboot meanwhile)
+        if (s.wait) {
+          if (s.text) io.ask(s.text, null, 'phone');
+          let v = null;
+          for (const end = Date.now() + s.wait * 1000; Date.now() < end; await sleep(2000)) {
+            try { if (!fb.isConnected) await io.pollFastboot?.(); if (fb.isConnected) v = await fb.getVariable(s.var); } catch { v = null; }
+            if (s.in.includes(v)) break;
+          }
+          io.clearAsk();
+          log(`${tag} ${s.var} = ${v}`);
+          if (!s.in.includes(v)) throw new Error(s.fail || `${s.var} is ${v}, expected ${s.in.join(' or ')}`);
+          break;
+        }
         const v = await fb.getVariable(s.var);
         log(`${tag} ${s.var} = ${v}`);
         if (!s.in.includes(v)) {
@@ -62,9 +86,17 @@ export async function runFlow(io) {
         break;
       }
       case 'checkCommand': {
-        // run a read-only bootloader command and match its output, e.g. "flashing get_unlock_ability"
-        const r = await fb.runCommand(s.cmd);
-        const text = (r.text || '').trim();
+        // run a read-only bootloader command and match its output, e.g. "flashing get_unlock_ability";
+        // "wait": seconds polls like check does
+        let text = '';
+        if (s.wait) {
+          if (s.text) io.ask(s.text, null, 'phone');
+          for (const end = Date.now() + s.wait * 1000; Date.now() < end; await sleep(2000)) {
+            try { if (!fb.isConnected) await io.pollFastboot?.(); if (fb.isConnected) text = ((await fb.runCommand(s.cmd)).text || '').trim(); } catch { text = ''; }
+            if (new RegExp(s.expect).test(text)) break;
+          }
+          io.clearAsk();
+        } else text = ((await fb.runCommand(s.cmd)).text || '').trim();
         log(`${tag} ${s.cmd}: ${text || '(no output)'}`);
         if (!new RegExp(s.expect).test(text)) throw new Error(s.fail || `${s.cmd} did not report ${s.expect}`);
         break;
@@ -87,8 +119,80 @@ export async function runFlow(io) {
       case 'setActive': log(`${tag} set active slot ${slotName(s.slot)}`); await fb.runCommand(`set_active:${slotName(s.slot)}`); break;
       case 'reboot': log(`${tag} reboot${s.to ? ` ${s.to}` : ''}`); await fb.reboot(s.to || '', false); break;
       case 'done': log(s.text, 'ok'); await io.ask(s.text, null, 'ok'); break;
+      // ---- Android stage (adb) ----
+      case 'adbCheck': {
+        const v = (await io.adb.getProp(s.prop)).trim();
+        log(`${tag} ${s.prop} = ${v || '(empty)'}`);
+        if (s.in ? !s.in.includes(v) : !new RegExp(s.match).test(v)) throw new Error(s.fail || `${s.prop} is ${v}`);
+        break;
+      }
+      case 'adbOemUnlock': await oemUnlock(io, s, tag); break;
+      case 'adbReboot': {
+        log(`${tag} reboot to ${s.to}`);
+        await io.adb.reboot(s.to);
+        io.adb = null;
+        await io.toFastboot(s.text);
+        io.clearAsk();
+        log(`${tag} connected in fastboot: ${await fb.getVariable('product')}`, 'ok');
+        break;
+      }
       default: throw new Error(`Unknown step type ${s.do}`);
     }
   }
   return 'done';
+}
+
+// ---------- OEM unlocking over adb ----------
+// Android only lets the Settings app change "OEM unlocking" (the shell lacks MANAGE_USER_OEM_UNLOCK_STATE), so this
+// drives Developer options with uiautomator + input, like a person would. The truth is sys.oem_unlock_allowed (what the
+// bootloader's get_unlock_ability reads); if the screen cannot be driven (other language, screen lock) the person is
+// asked to flip the switch and the property is polled.
+export const parseUi = (xml) => [...xml.matchAll(/<node ([^>]*?)\/?>/g)].map(([, a]) => {
+  const at = (k) => (a.match(new RegExp(`\\b${k}="([^"]*)"`)) || [])[1] ?? '';
+  const b = at('bounds').match(/\d+/g)?.map(Number) || [0, 0, 0, 0];
+  return { text: at('text').replace(/&amp;/g, '&'), id: at('resource-id'), cls: at('class'), pkg: at('package'),
+    checked: at('checked') === 'true', enabled: at('enabled') === 'true', x: (b[0] + b[2]) >> 1, y: (b[1] + b[3]) >> 1 };
+});
+
+async function oemUnlock(io, s, tag) {
+  const { adb, log } = io;
+  const allowed = async () => (await adb.getProp('sys.oem_unlock_allowed')).trim() === '1';
+  if (await allowed()) { log(`${tag} OEM unlocking is already on`, 'ok'); return; }
+  const labels = (s.labels || ['^OEM unlocking$']).map((r) => new RegExp(r, 'i'));
+  const screen = async () => {
+    await adb.shell(`input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --es :settings:fragment_args_key oem_unlock_enable >/dev/null 2>&1`);
+    await sleep(1500);
+    for (let swipe = 0; swipe < 6; swipe++) {
+      const nodes = parseUi(await adb.shell('uiautomator dump /sdcard/.installer-ui.xml >/dev/null 2>&1; cat /sdcard/.installer-ui.xml; rm -f /sdcard/.installer-ui.xml'));
+      const title = nodes.find((n) => labels.some((rx) => rx.test(n.text)));
+      if (title) {
+        const sw = nodes.filter((n) => /Switch/.test(n.cls)).sort((a, b) => Math.abs(a.y - title.y) - Math.abs(b.y - title.y))[0];
+        if (sw && Math.abs(sw.y - title.y) < 200) return { sw, nodes };
+      }
+      if (!nodes.some((n) => n.pkg === 'com.android.settings')) return null; // screen locked or Settings not in front
+      await adb.shell('input swipe 540 1600 540 700 300'); await sleep(700);
+    }
+    return null;
+  };
+  const deadline = Date.now() + (s.wait || 900) * 1000;
+  let asked = '';
+  const ask = (t) => { if (asked !== t) { asked = t; io.ask(t, null, 'phone'); log(t, 'dim'); } };
+  while (Date.now() < deadline) {
+    if (await allowed()) break;
+    const found = await screen().catch(() => null);
+    if (!found) { ask(s.manual || 'On the phone: unlock the screen, open Settings > System > Developer options and turn on OEM unlocking. This page continues by itself.'); await sleep(3000); continue; }
+    if (!found.sw.enabled) { ask(s.offline || 'OEM unlocking is greyed out until the phone has been online once: connect it to Wi-Fi. This page continues by itself.'); await sleep(5000); continue; }
+    if (!found.sw.checked) {
+      log(`${tag} turning on OEM unlocking`);
+      await adb.shell(`input tap ${found.sw.x} ${found.sw.y}`); await sleep(1500);
+      const ok = parseUi(await adb.shell('uiautomator dump /sdcard/.installer-ui.xml >/dev/null 2>&1; cat /sdcard/.installer-ui.xml; rm -f /sdcard/.installer-ui.xml')).find((n) => n.id === 'android:id/button1');
+      if (ok) { await adb.shell(`input tap ${ok.x} ${ok.y}`); await sleep(1500); }
+      else ask(s.confirm || 'On the phone: confirm "Allow OEM unlocking" (enter your PIN if asked). This page continues by itself.');
+    }
+    if (!(await allowed())) await sleep(2000);
+  }
+  io.clearAsk();
+  if (!(await allowed())) throw new Error(s.fail || 'OEM unlocking is still off.');
+  log(`${tag} OEM unlocking is on`, 'ok');
+  await adb.shell('input keyevent KEYCODE_HOME').catch(() => {});
 }
