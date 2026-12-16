@@ -81,7 +81,7 @@ for (const id of need) {
   if (!entry) { log(`missing file for ${id} (${spec.label})`, 'bad'); process.exit(1); }
   if (spec.checksums) continue;
   for (const f of Array.isArray(entry) ? entry : [entry]) {
-    const hash = spec.sha256 || sums?.get(f.name);
+    const hash = (spec.sha256 && typeof spec.sha256 === 'object' ? spec.sha256[f.name] : spec.sha256) || sums?.get(f.name);
     const got = await sha(f.path);
     if (got !== hash) { log(`${f.name}: SHA-256 mismatch`, 'bad'); process.exit(1); }
     log(`${f.name}: SHA-256 OK`);

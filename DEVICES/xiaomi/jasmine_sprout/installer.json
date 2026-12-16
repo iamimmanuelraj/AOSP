@@ -158,11 +158,15 @@
    "sha256": "73b3e04953f397e5012e6c7dd400f02c64c4a5fdfa38a71795fa057ba20e7cb9"
   },
   "stock:system.img": {
-   "label": "system.img",
-   "match": "^system\\.img$",
+   "label": "system.img (2 parts)",
+   "match": "^system(\\.[0-9]+)?\\.img$",
    "from": "stock",
-   "size": 2656256688,
-   "sha256": "699bdc5131d48f939c6267138137c88d7a9671e93e44817675d5c422398460ea"
+   "sha256": {
+    "system.img": "699bdc5131d48f939c6267138137c88d7a9671e93e44817675d5c422398460ea",
+    "system.0.img": "5a29a489e41ef9301ec42c37e7d10382615d361a3ca396fe622f723030f4abab",
+    "system.1.img": "3371bead0fb8629f05831be3ed88d3cbeb799dc2f3ac6a2d30d24505f90f923d"
+   },
+   "multi": true
   },
   "stock:vendor.img": {
    "label": "vendor.img",
@@ -216,7 +220,10 @@
   },
   "stock": {
    "title": "Stock firmware V11.0.28.0.QDIMIXM (Android 10)",
-   "help": "Download jasmine_global_images_V11.0.28.0.QDIMIXM_20210702.0000.00_10.0_d88fa668a6.tgz (1.7 GB, Xiaomi's fastboot ROM, for example from https://cdnorg.d.miui.com/V11.0.28.0.QDIMIXM/jasmine_global_images_V11.0.28.0.QDIMIXM_20210702.0000.00_10.0_d88fa668a6.tgz), extract it (7-Zip on Windows, tar on Linux/macOS) and select its images folder. Only this exact version is accepted: older firmware can trigger anti-rollback and brick the phone. The checked files are kept in this browser, so you select them once."
+   "help": "From the release stock-jasmine_sprout-V11.0.28.0.QDIMIXM on GitHub (or Xiaomi's jasmine_global_images_V11.0.28.0.QDIMIXM_20210702.0000.00_10.0_d88fa668a6.tgz, extracted), select the images. Only this exact version is accepted: older firmware can trigger anti-rollback.",
+   "download": "https://dl.immanuelraj.dev/{tag}/{name}",
+   "tag": "stock-jasmine_sprout-V11.0.28.0.QDIMIXM",
+   "autoHelp": "The page downloads Xiaomi's V11.0.28.0.QDIMIXM images from our own release of them (the firmware only, about 200 MB, for Install LineageOS; everything, about 3.6 GB, for Flash stock), checks each against the hashes pinned in this installer, and keeps them in this browser for the next run."
   }
  },
  "flows": {
