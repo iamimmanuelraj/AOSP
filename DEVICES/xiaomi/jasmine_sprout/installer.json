@@ -325,7 +325,7 @@
     "wipe": {
      "label": "Clean install: erase all data",
      "default": true,
-     "help": "Needed coming from stock, another ROM or an older LineageOS version (the release page says clean flash). Turn off only to reinstall a LineageOS 24 build of the same variant."
+     "help": "Needed coming from stock, another ROM or an older LineageOS version (the release page says clean flash). Also clears Factory Reset Protection, so setup does not ask for the Google account that was on the phone before. Turn off only to reinstall a LineageOS 24 build of the same variant."
     },
     "firmware": {
      "label": "Also flash the stock V11.0.28 firmware to both slots",
@@ -503,6 +503,12 @@
      "part": "logdump",
      "if": "wipe",
      "note": "logdump holds /metadata on this phone"
+    },
+    {
+     "do": "erase",
+     "part": "frp",
+     "if": "wipe",
+     "note": "clear Factory Reset Protection left by stock or an earlier ROM; otherwise setup demands the old Google account (and fails on records written by stock Android 10)"
     },
     {
      "do": "zero",
