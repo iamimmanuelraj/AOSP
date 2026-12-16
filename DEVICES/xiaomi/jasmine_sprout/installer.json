@@ -215,12 +215,10 @@
   "release": {
    "title": "LineageOS release files",
    "download": "https://dl.immanuelraj.dev/{tag}/{name}",
-   "autoHelp": "The page downloads the boot, vbmeta and super images of the latest release into this browser (about 2 GB for Vanilla, 2.5 GB for GApps), checks each against the release's SHA256SUMS, and keeps them for the next run.",
-   "help": "From the release page, download the boot, vbmeta, super_system (all parts) and super_vendor images of your variant (file names with -gapps- for GApps) plus SHA256SUMS, then select them all here. Every file is checked against SHA256SUMS before anything is flashed."
+   "autoHelp": "The page downloads the boot, vbmeta and super images of the latest release into this browser (about 2 GB for Vanilla, 2.5 GB for GApps), checks each against the release's SHA256SUMS, and keeps them for the next run."
   },
   "stock": {
    "title": "Stock firmware V11.0.28.0.QDIMIXM (Android 10)",
-   "help": "From the release stock-jasmine_sprout-V11.0.28.0.QDIMIXM on GitHub (or Xiaomi's jasmine_global_images_V11.0.28.0.QDIMIXM_20210702.0000.00_10.0_d88fa668a6.tgz, extracted), select the images. Only this exact version is accepted: older firmware can trigger anti-rollback.",
    "download": "https://dl.immanuelraj.dev/{tag}/{name}",
    "tag": "stock-jasmine_sprout-V11.0.28.0.QDIMIXM",
    "autoHelp": "The page downloads Xiaomi's V11.0.28.0.QDIMIXM images from our own release of them (the firmware only, about 200 MB, for Install LineageOS; everything, about 3.6 GB, for Flash stock), checks each against the hashes pinned in this installer, and keeps them in this browser for the next run."

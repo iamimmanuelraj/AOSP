@@ -225,7 +225,6 @@ html.vt-soft::view-transition-new(root){animation:fade-in 220ms var(--ease-fx) b
 .btn .arr,.more .arr{display:inline-block;transition:transform var(--d-fast) var(--spring-fast)}
 .btn:hover .arr,a.card:hover .more .arr{transform:translateX(4px)}
 label.btn{position:relative}
-label.btn input.file-in{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 label.btn:focus-within{outline:3px solid var(--focus);outline-offset:2px}
 
 /* badges, tags, chips */
