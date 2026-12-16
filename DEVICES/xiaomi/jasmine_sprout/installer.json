@@ -835,8 +835,6 @@
      "text": "Stock Android 10 is installed and the bootloader is locked, including the critical partitions. The phone starts stock; set it up as new."
     }
    ],
-   "enabled": false,
-   "disabledText": "Being tested on a real Mi A2. This flow opens once it has passed end to end; until then use the command-line steps on the release page.",
    "options": {
     "lock": {
      "label": "Lock the bootloader afterwards (like flash_all_lock.sh)",
@@ -848,8 +846,6 @@
   "lock": {
    "title": "Lock the bootloader",
    "summary": "Only on unmodified stock firmware. Locks the bootloader and the critical partitions, like from the factory. Erases everything.",
-   "enabled": false,
-   "disabledText": "Locking is not offered yet: it has not been tested end to end on a Mi A2 with these steps. Locking a phone that does not run untouched stock firmware can make it unbootable.",
    "before": [
     "Only after Back to stock has finished and stock Android has booted through setup.",
     "Keep OEM unlocking turned on in Developer options until the locked phone has booted once.",

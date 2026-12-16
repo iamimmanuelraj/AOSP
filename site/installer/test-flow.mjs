@@ -57,7 +57,7 @@ Object.defineProperty(globalThis.navigator, 'usb', { value: webusb, configurable
 // android-fastboot re-validates every newly connected USB device; in Node (allowAllDevices) that includes the
 // tablet's Android/recovery personalities, which have no fastboot interface. A browser never sees those.
 let adbGone = false; // after adb reboot the adb library's pending USB read fails; expected
-process.on('uncaughtException', (e) => { if ((adbGone && /transfer(In|Out) error/.test(e?.message)) || e?.name === 'UsbError' || /_validateAndConnectDevice/.test(e?.stack || '')) console.log(`        (ignored non-fastboot USB device: ${e.message})`); else { console.error(e); process.exit(1); } });
+process.on('uncaughtException', (e) => { if ((adbGone && /transfer(In|Out) error/.test(e?.message)) || /is busy \(errno 16\)/.test(e?.message) || e?.name === 'UsbError' || /_validateAndConnectDevice/.test(e?.stack || '')) console.log(`        (ignored non-fastboot USB device: ${e.message})`); else { console.error(e); process.exit(1); } });
 const t0 = Date.now();
 const log = (m, cls = '') => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(7)}s ${cls === 'bad' ? '!! ' : ''}${m}`);
 setDebugLevel(0);
