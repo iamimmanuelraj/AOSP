@@ -17,7 +17,9 @@ const ICONS = {
 };
 
 // Runs before first paint: applies the saved theme so there is no flash. No saved choice = follow the system.
-const THEME_BOOT = `try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}`;
+const THEME_BOOT = `try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}`
+  // Christmas look from 1 December to 6 January (visitor's clock), every year; ?season=christmas / ?season=off to preview
+  + `;(function(){var d=new Date(),q=(location.search.match(/[?&]season=(\\w+)/)||[])[1],on=d.getMonth()===11||(d.getMonth()===0&&d.getDate()<7);if(q?q==='christmas':on)document.documentElement.setAttribute('data-season','christmas')})()`;
 
 // News items for the ticker, all generated from data (newest releases first, then standing news).
 function newsItems(ctx) {
@@ -31,7 +33,7 @@ function newsItems(ctx) {
 function ticker(ctx) {
   const { BASE } = ctx;
   const items = newsItems(ctx);
-  const group = (hidden) => `<ul class="tk-group"${hidden ? ' aria-hidden="true"' : ''}>${items.map((n) => `<li><a href="${BASE}${n.href}"${hidden ? ' tabindex="-1"' : ''}><span class="tk-tag">${esc(n.tag)}</span>${esc(n.text)}</a></li>`).join('')}</ul>`;
+  const group = (hidden) => `<ul class="tk-group"${hidden ? ' aria-hidden="true"' : ''}><li class="xmas-only"><a href="${BASE}${ctx.allReleases[0].route}"${hidden ? ' tabindex="-1"' : ''}><span class="tk-tag">Merry Christmas</span>Warm wishes to you and your family</a></li>${items.map((n) => `<li><a href="${BASE}${n.href}"${hidden ? ' tabindex="-1"' : ''}><span class="tk-tag">${esc(n.tag)}</span>${esc(n.text)}</a></li>`).join('')}</ul>`;
   return `<section class="ticker" aria-label="Latest news" style="--tk-dur:${items.length * 7}s" data-ticker>
   <div class="tk-label"><span>News</span><button class="tk-toggle" type="button" aria-label="Pause the news ticker" data-ticker-toggle>${ICONS.pause}${ICONS.play}</button></div>
   <div class="tk-view"><div class="tk-track">${group(false)}${group(true)}</div></div>
@@ -86,6 +88,7 @@ ${latest ? ticker(ctx) : ''}
     <button class="menu-btn" type="button" aria-controls="nav" aria-expanded="false" aria-label="Main menu" data-menu><span></span><span></span><span></span></button>
   </div>
 </header>
+<div class="xmas-lights xmas-only" aria-hidden="true"></div>
 <p class="sr-only" role="status" aria-live="polite" data-theme-status></p>
 <main id="main" tabindex="-1">
 ${body}
@@ -95,6 +98,7 @@ ${body}
     <div class="footer-brand">
       <a class="logo" href="${BASE}"><img src="${BASE}assets/favicon.svg" alt="" width="28" height="28"><span>Android<b>Builds</b></span></a>
       <p>Unofficial builds made in my free time. No warranty: flashing can erase or brick your phone. Not affiliated with Google, LineageOS or any phone maker.</p>
+      <p class="xmas-only xmas-foot">Merry Christmas and a happy New Year. Thank you for testing, reporting and keeping old phones alive.</p>
     </div>
     <nav class="footer-col" aria-label="Site">
       <h2>Site</h2>
@@ -250,9 +254,12 @@ export const page = {
     <span class="blob b1" data-depth="30">${shapeSvg('cookie')}</span>
     <span class="blob b2" data-depth="-50">${shapeSvg('clover')}</span>
     <span class="blob b3" data-depth="20">${shapeSvg('sunny')}</span>
+    <div class="xmas-snow xmas-only"><i></i><i></i><i></i></div>
+    <div class="xmas-drift xmas-only"></div>
   </div>
   <div class="shell hero-grid">
     <div class="hero-copy">
+      <p class="xmas-wish xmas-only">Merry Christmas!</p>
       <span class="badge">Custom ROMs · Kernels · Recoveries</span>
       <h1>${words('Keep your phone')} <span class="accent">${words('fast, current and yours.', 3)}</span></h1>
       <p class="lead">Signed Android builds with clear release notes, honest known issues and step-by-step install guides. Free, unofficial and made with care.</p>
