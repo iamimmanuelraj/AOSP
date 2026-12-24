@@ -1,5 +1,12 @@
 # LineageOS changelog - Xiaomi Mi A2 (jasmine_sprout)
 
+## LineageOS 24 (Android 17) - 24.12.2026 (Christmas release)
+
+[Release](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-24.0-jasmine_sprout-20261224) - user build, release-keys signed, security patch 2026-12-01. **Coming from 15.12.2026: no wipe needed** (update through the Updater). New install or coming from 23.2: clean flash (format data).
+
+- Camera fixed on non-India phones: 139 tuning files that only those phones use were missing from 15.12.2026, so the camera service couldn't start
+- LineageOS source, kernel and security update unchanged from 15.12.2026
+
 ## LineageOS 24 (Android 17) - 15.12.2026
 
 [Release](https://github.com/iamimmanuelraj/AOSP/releases/tag/lineageos-24.0-jasmine_sprout-20261215) - user build, release-keys signed, security patch 2026-12-01. **Clean flash required - all data will be lost** (format data), also when coming from LineageOS 23.2.
