@@ -26,7 +26,7 @@ function newsItems(ctx) {
   const { allReleases, fmtDate } = ctx;
   const items = allReleases.slice(0, 4).map((r, i) => ({ href: r.route, tag: i === 0 ? 'New' : 'Build', text: `${romLabel(r)} for ${r.device.name} · ${fmtDate(r.date)}` }));
   items.push({ href: 'install/web/', tag: 'Beta', text: 'Web installer (beta): unlock and flash from your browser' });
-  items.push({ href: 'updates/', tag: 'Soon', text: 'OTA updates via the LineageOS Updater are coming' });
+  items.push({ href: 'updates/', tag: 'OTA', text: 'LineageOS 24 updates now arrive over the air, in Settings' });
   return items;
 }
 
@@ -457,14 +457,22 @@ ${hero(ctx, [['Home', ''], ['Install', 'install/'], ['Web installer', 'install/w
     return layout(ctx, { title: 'Updates', route: 'updates/', description: 'How to update my Android builds without losing data.', body: `
 ${hero(ctx, [['Home', ''], ['Updates', 'updates/']], '<h1>Updates</h1><p class="lead">Builds signed with the same keys install over each other and keep your data. Each release page says whether it is an update or needs a clean flash.</p>')}
 <section class="section tight"><div class="shell narrow">
-  <h2 class="sr-only">How to update</h2>
+  <h2>Over the air</h2>
+  <p class="muted">For LineageOS 24 builds. The phone finds new builds by itself and keeps your data.</p>
+  <ol class="steps steps-list">
+    <li><h3>Open the Updater</h3><p class="muted">Settings &gt; System &gt; Updater. It offers the update for your variant (Vanilla or GApps).</p></li>
+    <li><h3>Install the update</h3><p class="muted">Tap Download, then Install. You can keep using the phone meanwhile.</p></li>
+    <li><h3>Restart</h3><p class="muted">The phone starts the new build after one restart.</p></li>
+  </ol>
+  <h2>From a computer</h2>
+  <p class="muted">For older builds, or if you prefer to install the file yourself.</p>
   <ol class="steps steps-list">
     <li><h3>Check the release page</h3><p class="muted">Look for "no wipe needed" and stay on the same variant (Vanilla or GApps).</p></li>
     <li><h3>Reboot to sideload</h3><p class="muted">With USB debugging on: <code>adb reboot sideload-auto-reboot</code></p></li>
     <li><h3>Send the update</h3><p class="muted"><code>adb sideload &lt;rom&gt;.zip</code>. The phone reboots by itself when it is done.</p></li>
   </ol>
   ${updateDemo()}
-  <p class="muted">Updates over the air from Settings are coming: see the <a href="${BASE}releases/">releases</a> for news.</p>
+  <p class="muted">All builds and their notes are on the <a href="${BASE}releases/">releases</a> page.</p>
 </div></section>` });
   },
 
