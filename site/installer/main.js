@@ -367,6 +367,8 @@ async function run() {
   state.running = true; updateStart();
   let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch {}
   log(`Starting: ${flow.title}`, 'ok');
+  // the runner keeps this object for the whole run: when the phone starts in Android there is none yet
+  state.fb ||= new FastbootDevice();
   try {
     await runFlow({ fb: state.fb, cfg: state.cfg, flow, files: state.files, opts: state.opts, log,
       progress: (label, frac) => progress(label, frac),
