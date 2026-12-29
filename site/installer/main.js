@@ -172,20 +172,30 @@ async function fetchToOpfs(url, name, hash, onProgress, meta = {}) {
   const hasher = await createSHA256(); hasher.init();
   if (have) { const r = (await fh.getFile()).stream().getReader(); for (;;) { const { value, done } = await r.read(); if (done) break; hasher.update(value); } }
   const res = await fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {} });
+  if (res.status === 416) { await dropHash(dir, hash); throw new Error(`${name}: the saved part was not usable and is removed. Press "Download and check" again.`); }
   if (!res.ok) throw new Error(`${name}: download failed (HTTP ${res.status})`);
   const w = await fh.createWritable({ keepExistingData: have > 0 && res.status === 206 });
   if (have && res.status !== 206) { have = 0; hasher.init(); }
-  await w.seek(have);
   const total = have + Number(res.headers.get('Content-Length') || 0);
-  const reader = res.body.getReader(); let done = have; let buf = []; let bufLen = 0;
+  const reader = res.body.getReader(); let done = have; let buf = []; let bufLen = 0; let broken = null;
   const flush = async () => { if (!bufLen) return; const b = new Uint8Array(bufLen); let o = 0; for (const c of buf) { b.set(c, o); o += c.length; } await w.write(b); buf = []; bufLen = 0; };
-  for (;;) {
-    const { value, done: end } = await reader.read(); if (end) break;
-    hasher.update(value); buf.push(value); bufLen += value.length; done += value.length;
-    if (bufLen >= 8 << 20) await flush();
-    if (total) onProgress(done / total);
+  try {
+    await w.seek(have);
+    for (;;) {
+      let r; try { r = await reader.read(); } catch (e) { broken = e; break; }
+      if (r.done) break;
+      const { value } = r;
+      hasher.update(value); buf.push(value); bufLen += value.length; done += value.length;
+      if (bufLen >= 8 << 20) await flush();
+      if (total) onProgress(done / total);
+    }
+    await flush(); await w.close(); // after a broken connection too: only a closed file keeps its data, and the next try resumes from it
+  } catch (e) {
+    reader.cancel().catch(() => {}); await w.abort().catch(() => {});
+    if (e.name === 'QuotaExceededError') throw new Error(`the browser has no storage left for ${name}. Use a normal window (not InPrivate, Incognito or Guest) and keep at least 8 GB free on the drive with the browser's data (usually C: on Windows), then press "Download and check" again.`);
+    throw e;
   }
-  await flush(); await w.close();
+  if (broken) throw new Error(`${name}: the connection broke${total ? ` at ${Math.floor(done / total * 100)} %` : ''} (${broken.message}). Press "Download and check" again: it continues from there.`);
   const got = hasher.digest('hex');
   if (got !== hash) { await dir.removeEntry(hash).catch(() => {}); throw new Error(`${name}: SHA-256 mismatch after download (got ${got})`); }
   await dir.getFileHandle(`${hash}.ok`, { create: true });
